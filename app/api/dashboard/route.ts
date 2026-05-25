@@ -166,6 +166,53 @@ function analyzeDrive(files: any[]) {
 }
 
 
+async function getPhotosData(
+  accessToken: string
+) {
+
+  const res = await fetch(
+    "https://photoslibrary.googleapis.com/v1/mediaItems?pageSize=100",
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    }
+  );
+
+  const data = await res.json();
+  console.log("PHOTOS RESPONSE:", data);
+
+  return data.mediaItems || [];
+
+}
+
+
+function analyzePhotos(
+  items: any[]
+) {
+
+  const videos = items.filter(
+    (item: any) =>
+      item.mimeType?.includes("video")
+  );
+
+  const images = items.filter(
+    (item: any) =>
+      item.mimeType?.includes("image")
+  );
+
+  return {
+
+    totalPhotos: images.length,
+
+    totalVideos: videos.length,
+
+    largeVideos: videos.slice(0, 10),
+
+  };
+
+}
+
 export async function GET(req: Request) {
     const accessToken = req.headers.get("authorization");
     
@@ -176,8 +223,9 @@ export async function GET(req: Request) {
     }
 
     try {
-        const cacheKey = `ghostspace-dashboard`;
+        const cacheKey = `ghostspace-dashboard-v2`;
 
+        /*
         const cached = await redis.get(cacheKey);
 
         if (cached) {
@@ -187,14 +235,22 @@ export async function GET(req: Request) {
                 ...cached
             });
         }
+        */
 
         const files = await getDriveData(accessToken);
+        const photos = await getPhotosData(accessToken)
 
         const analytics = analyzeDrive(files);
 
+        const photoAnalytics = analyzePhotos(photos)
+
         await redis.set(
             cacheKey,
-            analytics,
+            {
+                ...analytics,
+                photos,
+                photoAnalytics
+            },
             {
                 ex: 60 * 15
             }
@@ -203,7 +259,9 @@ export async function GET(req: Request) {
         return Response.json({
             success: true,
             source: "fresh",
-            ...analytics
+            ...analytics,
+            photos,
+            photoAnalytics: photoAnalytics
         })
     } catch(error) {
         console.log(error);

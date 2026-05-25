@@ -13,7 +13,7 @@ const handler = NextAuth({
       authorization: {
         params: {
           scope:
-            "openid email profile https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/drive.metadata.readonly",
+            "openid email profile https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/photoslibrary.readonly",
           access_type: "offline",
           prompt: "consent"
         },

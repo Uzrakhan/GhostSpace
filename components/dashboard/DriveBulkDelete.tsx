@@ -1,0 +1,348 @@
+"use client";
+import { useState, useMemo } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+
+interface DriveFile {
+  id: string;
+  name: string;
+  size: string | number;
+  mimeType: string;
+  createdTime: string;
+  modifiedTime?: string;
+}
+
+interface DriveBulkDeleteProps {
+  largestDriveFiles: DriveFile[];
+  cleanupCandidates: DriveFile[];
+  formatSize: (bytes: number) => string;
+  getFileIcon: (mime: string) => string;
+  accessToken: string | undefined;
+  onDeleted: (freedBytes: number, ids: string[]) => void;
+  deleteFiles: (ids: string[]) => Promise<{ freed: number; deleted: string[] }>
+}
+
+type SortKey = "size" | "date" | "type";
+type FilterKey = "all" | "video" | "image" | "archive" | "doc" | "other";
+
+const FILTER_LABELS: Record<FilterKey, string> = {
+  all: "All files",
+  video: "Videos",
+  image: "Images",
+  archive: "Archives",
+  doc: "Docs",
+  other: "Other",
+};
+
+function matchesFilter(mime: string, filter: FilterKey): boolean {
+  if (filter === "all") return true;
+  if (filter === "video") return mime.includes("video");
+  if (filter === "image") return mime.includes("image");
+  if (filter === "archive") return mime.includes("zip") || mime.includes("rar") || mime.includes("tar") || mime.includes("7z");
+  if (filter === "doc") return mime.includes("pdf") || mime.includes("document") || mime.includes("presentation") || mime.includes("spreadsheet");
+  return !mime.includes("video") && !mime.includes("image") && !mime.includes("zip") && !mime.includes("pdf") && !mime.includes("document");
+}
+
+function FileRow({
+  file,
+  selected,
+  onToggle,
+  formatSize,
+  getFileIcon,
+  index,
+}: {
+  file: DriveFile;
+  selected: boolean;
+  onToggle: (id: string) => void;
+  formatSize: (n: number) => string;
+  getFileIcon: (mime: string) => string;
+  index: number;
+}) {
+  const bytes = Number(file.size) || 0;
+  const modified = file.modifiedTime
+    ? new Date(file.modifiedTime).toLocaleDateString()
+    : new Date(file.createdTime).toLocaleDateString();
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, x: -16 }}
+      transition={{ duration: 0.2, delay: index * 0.02 }}
+      onClick={() => onToggle(file.id)}
+      className={`flex items-center gap-4 px-5 py-3.5 rounded-xl cursor-pointer transition-all border ${
+        selected
+          ? "bg-white/[0.05] border-white/20"
+          : "bg-white/[0.01] border-white/[0.04] hover:bg-white/[0.03] hover:border-white/[0.08]"
+      }`}
+    >
+      {/* Checkbox */}
+      <div
+        className={`w-4 h-4 rounded flex items-center justify-center flex-shrink-0 border transition-all ${
+          selected ? "bg-white border-white" : "border-white/20"
+        }`}
+      >
+        {selected && (
+          <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
+            <path d="M1 4l3 3L9 1" stroke="#000" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
+      </div>
+
+      {/* Icon */}
+      <span className="text-xl flex-shrink-0">{getFileIcon(file.mimeType)}</span>
+
+      {/* Name */}
+      <div className="flex-1 min-w-0">
+        <p className="gs-mono text-[12px] text-white/80 truncate">{file.name}</p>
+        <p className="gs-mono text-[10px] text-zinc-600 mt-0.5">Modified {modified}</p>
+      </div>
+
+      {/* Size */}
+      <p className="gs-mono text-[13px] text-white/70 flex-shrink-0">{formatSize(bytes)}</p>
+    </motion.div>
+  );
+}
+
+export default function DriveBulkDelete({
+  largestDriveFiles,
+  cleanupCandidates,
+  formatSize,
+  getFileIcon,
+  accessToken,
+  onDeleted,
+  deleteFiles
+}: DriveBulkDeleteProps) {
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [sortKey, setSortKey] = useState<SortKey>("size");
+  const [filter, setFilter] = useState<FilterKey>("all");
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
+  const [toast, setToast] = useState<string | null>(null);
+
+  // deduplicate by id across both lists
+  const allFiles = useMemo(() => {
+    const seen = new Set<string>();
+    const combined = [...largestDriveFiles, ...cleanupCandidates];
+    return combined.filter((f) => {
+      if (seen.has(f.id)) return false;
+      seen.add(f.id);
+      return !deletedIds.has(f.id);
+    });
+  }, [largestDriveFiles, cleanupCandidates, deletedIds]);
+
+  const sorted = useMemo(() => {
+    let files = allFiles.filter((f) => matchesFilter(f.mimeType, filter));
+    if (sortKey === "size") return [...files].sort((a, b) => Number(b.size) - Number(a.size));
+    if (sortKey === "date") return [...files].sort((a, b) => new Date(a.modifiedTime ?? a.createdTime).getTime() - new Date(b.modifiedTime ?? b.createdTime).getTime()); // oldest first
+    if (sortKey === "type") return [...files].sort((a, b) => a.mimeType.localeCompare(b.mimeType));
+    return files;
+  }, [allFiles, filter, sortKey]);
+
+  const toggleFile = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
+
+  const selectAll = () => setSelected(new Set(sorted.map((f) => f.id)));
+  const selectNone = () => setSelected(new Set());
+
+  const selectedFiles = sorted.filter((f) => selected.has(f.id));
+  const selectedBytes = selectedFiles.reduce((s, f) => s + Number(f.size), 0);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2500);
+  };
+
+  const handleDelete = async () => {
+    if (!accessToken || selected.size === 0) return;
+
+
+    const confirmed = confirm(
+      `Move ${selected.size} Drive file${selected.size > 1 ? "s" : ""} to trash?\n\nThis will free approximately ${formatSize(selectedBytes)}.`
+    );
+    if (!confirmed) return;
+
+    setIsDeleting(true);
+    setProgress({ done: 0, total: selected.size });
+
+    const ids = [...selected];
+
+    const { freed, deleted } = await deleteFiles(ids);
+
+    setProgress({ done: selected.size, total: selected.size })
+    setDeletedIds((prev) => new Set([...prev, ...deleted]));
+    setSelected(new Set());
+    setIsDeleting(false);
+    onDeleted(freed, deleted);
+    showToast(`${deleted.length} files moved to trash · freed ${formatSize(freed)}`);
+  };
+
+  const totalBytes = allFiles.reduce((s, f) => s + Number(f.size), 0);
+  const pct = progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
+
+  return (
+    <div className="border border-white/[0.07] rounded-3xl p-8 bg-white/[0.02] backdrop-blur-xl mb-8">
+      {/* Toast */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
+            className="fixed bottom-8 left-1/2 -translate-x-1/2 z-50 gs-mono text-[11px] px-5 py-3 rounded-md border border-white/15 bg-black text-white shadow-2xl whitespace-nowrap"
+          >
+            {toast}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Header */}
+      <div className="flex items-start justify-between mb-2">
+        <div>
+          <p className="gs-mono text-[10px] uppercase tracking-[0.3em] text-zinc-600 mb-3">Google Drive</p>
+          <h2 className="gs-syne text-3xl font-bold tracking-tight">Bulk delete Drive files</h2>
+          <p className="gs-mono text-[12px] text-zinc-600 mt-2">
+            {allFiles.length} files · {formatSize(totalBytes)} recoverable
+          </p>
+        </div>
+
+        {/* Delete action */}
+        {selected.size > 0 && !isDeleting && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="text-right"
+          >
+            <p className="gs-mono text-[11px] text-zinc-500 mb-2">
+              {selected.size} selected · {formatSize(selectedBytes)}
+            </p>
+            <button
+              onClick={handleDelete}
+              className="gs-mono text-[11px] px-5 py-2.5 rounded-xl border border-red-500/30 text-red-400 bg-red-500/5 hover:bg-red-500/10 hover:border-red-500/50 transition"
+            >
+              Move to trash →
+            </button>
+          </motion.div>
+        )}
+
+        {isDeleting && (
+          <div className="text-right min-w-[140px]">
+            <p className="gs-mono text-[11px] text-zinc-500 mb-2">{pct}% done</p>
+            <div className="h-1 rounded-full bg-white/[0.06] overflow-hidden w-32 ml-auto">
+              <motion.div
+                className="h-full rounded-full bg-white/40"
+                animate={{ width: `${pct}%` }}
+                transition={{ duration: 0.3 }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Filters + sort */}
+      <div className="flex flex-wrap items-center justify-between gap-3 my-6">
+        {/* Filter pills */}
+        <div className="flex flex-wrap gap-1.5">
+          {(Object.keys(FILTER_LABELS) as FilterKey[]).map((f) => (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className={`gs-mono text-[10px] px-3 py-1.5 rounded-lg border transition-all ${
+                filter === f
+                  ? "bg-white/10 border-white/20 text-white"
+                  : "border-white/[0.06] text-zinc-600 hover:text-zinc-400"
+              }`}
+            >
+              {FILTER_LABELS[f]}
+            </button>
+          ))}
+        </div>
+
+        {/* Sort + select controls */}
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 border border-white/[0.08] rounded-lg p-1">
+            {(["size", "date", "type"] as SortKey[]).map((s) => (
+              <button
+                key={s}
+                onClick={() => setSortKey(s)}
+                className={`gs-mono text-[10px] px-2.5 py-1 rounded-md transition-all ${
+                  sortKey === s ? "bg-white/10 text-white" : "text-zinc-600 hover:text-zinc-400"
+                }`}
+              >
+                {s === "date" ? "oldest" : s}
+              </button>
+            ))}
+          </div>
+
+          <button
+            onClick={selected.size === sorted.length ? selectNone : selectAll}
+            className="gs-mono text-[10px] text-zinc-600 hover:text-zinc-300 transition border border-white/[0.06] px-3 py-1.5 rounded-lg"
+          >
+            {selected.size === sorted.length ? "Deselect all" : "Select all"}
+          </button>
+        </div>
+      </div>
+
+      {/* File list */}
+      <div className="space-y-1.5">
+        <AnimatePresence mode="popLayout">
+          {sorted.map((file, i) => (
+            <FileRow
+              key={file.id}
+              file={file}
+              selected={selected.has(file.id)}
+              onToggle={toggleFile}
+              formatSize={formatSize}
+              getFileIcon={getFileIcon}
+              index={i}
+            />
+          ))}
+        </AnimatePresence>
+
+        {sorted.length === 0 && (
+          <p className="gs-mono text-[12px] text-zinc-700 text-center py-8">
+            {allFiles.length === 0 ? "Run a scan to see Drive files." : "No files match this filter."}
+          </p>
+        )}
+      </div>
+
+      {/* Sticky bottom bar when files selected */}
+      <AnimatePresence>
+        {selected.size > 0 && !isDeleting && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            className="sticky bottom-4 mt-6 border border-white/10 rounded-2xl px-6 py-4 flex items-center justify-between"
+            style={{ backgroundColor: "rgba(8,8,8,0.95)", backdropFilter: "blur(20px)" }}
+          >
+            <div>
+              <p className="gs-mono text-[12px] text-white">{selected.size} files selected</p>
+              <p className="gs-mono text-[11px] text-zinc-500 mt-0.5">{formatSize(selectedBytes)} will be freed</p>
+            </div>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={selectNone}
+                className="gs-mono text-[11px] text-zinc-600 hover:text-zinc-400 transition"
+              >
+                Clear
+              </button>
+              <button
+                onClick={handleDelete}
+                className="gs-mono text-[11px] px-5 py-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/15 transition"
+              >
+                Move {selected.size} to trash →
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
