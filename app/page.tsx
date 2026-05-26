@@ -182,10 +182,10 @@ export default function Home() {
               <Link href="#" className="hover:text-white/60 transition">
                 Product
               </Link>
-              <Link href="#" className="hover:text-white/60 transition">
+              <Link href="/privacy" className="hover:text-white/60 transition">
                 Privacy Policy
               </Link>
-              <Link href="#" className="hover:text-white/60 transition">
+              <Link href="/terms" className="hover:text-white/60 transition">
                 Terms Of Service
               </Link>
               
