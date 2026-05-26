@@ -183,11 +183,12 @@ export default function Home() {
                 Product
               </Link>
               <Link href="#" className="hover:text-white/60 transition">
-                Features
+                Privacy Policy
               </Link>
               <Link href="#" className="hover:text-white/60 transition">
-                Docs
+                Terms Of Service
               </Link>
+              
             </div>
 
             <div className="flex items-center gap-3">
@@ -460,13 +461,11 @@ export default function Home() {
       </motion.section>
 
       {/* ── FOOTER ── */}
-      <footer className="border-t border-white/[0.06] py-6 px-8">
-        <div className="max-w-7xl mx-auto flex justify-between items-center">
-          <span className="gs-mono text-[11px] text-zinc-700">Built with Next.js + TypeScript · GhostSpace 2026</span>
+      <footer className="border-t  py-6 px-8">
+        <div className="max-w-7xl mx-auto flex justify-center items-center">
+          <span className="gs-mono text-xl text-white">Built with Next.js + TypeScript · GhostSpace 2026</span>
         </div>
       </footer>
-
-
     </main>
   );
 }
