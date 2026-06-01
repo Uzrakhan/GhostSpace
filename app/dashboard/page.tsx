@@ -26,6 +26,7 @@ import SenderAnalysis from "@/components/dashboard/SenderAnalysis";
 import StorageGoalTracker from "@/components/dashboard/StorageGoalTracker";
 import DriveBulkDelete from "@/components/dashboard/DriveBulkDelete";
 import PhotosCleanupGuide from "@/components/dashboard/PhotosCleanupGuide";
+import AIStorageAdvisor from "@/components/dashboard/AIStorageAdvisor";
 
 function Toast({ message }: { message: string }) {
   return (
@@ -256,12 +257,26 @@ export default function Dashboard() {
           {loadingCharts ? (
             <><ChartSkeleton /><ChartSkeleton /></>
           ) : (
-            <StorageBreakdown
+            <>
+              <StorageBreakdown
               loadingCharts={loadingCharts}
               pieData={pieData}
               COLORS={COLORS}
               usedPercentage={storage.derived.usedPercentage}
             />
+
+              <AIStorageAdvisor
+                promotionsSize={email.promotionsSize}
+                spamSize={email.spamSize}
+                duplicateSize={
+                  drive.duplicateFiles?.reduce(
+                    (sum: number, file: any) => sum + file.size,
+                    0
+                  ) || 0
+                }
+                formatSize={formatSize}
+              />
+            </>
           )}
         </div>
 

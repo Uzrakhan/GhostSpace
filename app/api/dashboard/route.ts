@@ -11,6 +11,11 @@ async function getDriveData(accessToken:string) {
         }
     );
 
+    if (!res.ok) {
+        console.error(await res.text());
+        throw new Error("Drive API failed");
+    }
+
     const data = await res.json();
 
     
@@ -179,8 +184,10 @@ async function getPhotosData(
     }
   );
 
+  console.log("Photos status:", res.status);
+
   const data = await res.json();
-  console.log("PHOTOS RESPONSE:", data);
+  console.log("Photos error:", data.error);
 
   return data.mediaItems || [];
 
@@ -239,6 +246,7 @@ export async function GET(req: Request) {
 
         const files = await getDriveData(accessToken);
         const photos = await getPhotosData(accessToken)
+        console.log("Photos count:", photos.length);
 
         const analytics = analyzeDrive(files);
 
