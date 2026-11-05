@@ -1,25 +1,45 @@
 import { redis } from "@/lib/redis";
 
-async function getDriveData(accessToken:string) {
-    
-    const res = await fetch(
-        "https://www.googleapis.com/drive/v3/files?pageSize=1000&fields=files(id,name,size,mimeType,createdTime,webViewLink)",
-        {
-            headers: {
-                Authorization: `Bearer ${accessToken}`
-            }
+async function getDriveData(accessToken: string) {
+    let allFiles: any[] = [];
+    let pageToken: string | undefined;
+
+    do {
+        const params = new URLSearchParams({
+            pageSize: "1000",
+            q: "trashed = false",
+            fields: "nextPageToken,files(id,name,size,mimeType,createdTime,webViewLink)",
+        });
+
+        if (pageToken) {
+            params.set("pageToken", pageToken);
         }
-    );
 
-    if (!res.ok) {
-        console.error(await res.text());
-        throw new Error("Drive API failed");
-    }
+        const res = await fetch(
+            `https://www.googleapis.com/drive/v3/files?${params.toString()}`,
+            {
+                headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                },
+            }
+        );
 
-    const data = await res.json();
+        if (!res.ok) {
+            const error = await res.text();
+            console.error("Drive API error:", error);
+            throw new Error("Failed to fetch Google Drive files");
+        }
 
-    
-    return data.files || []
+        const data = await res.json();
+
+        allFiles.push(...(data.files || []));
+        pageToken = data.nextPageToken;
+
+    } while (pageToken);
+
+    console.log("Drive files fetched:", allFiles.length);
+
+    return allFiles;
 }
 
 function analyzeDrive(files: any[]) {
@@ -252,17 +272,22 @@ export async function GET(req: Request) {
 
         const photoAnalytics = analyzePhotos(photos)
 
-        await redis.set(
-            cacheKey,
-            {
-                ...analytics,
-                photos,
-                photoAnalytics
-            },
-            {
-                ex: 60 * 15
-            }
-        );
+        try {
+            await redis.set(
+                cacheKey,
+                {
+                    ...analytics,
+                    photos,
+                    photoAnalytics
+                },
+                {
+                    ex: 60 * 15
+                }
+            );
+        } catch (error) {
+            console.error("Redis error:", error);
+        }
+        
 
         return Response.json({
             success: true,
@@ -271,10 +296,13 @@ export async function GET(req: Request) {
             photos,
             photoAnalytics: photoAnalytics
         })
-    } catch(error) {
-        console.log(error);
+    } catch(error: any) {
+        console.error("Dashboard Error:", error);
+
         return Response.json({
             error: "Failed to fetch dashboard data",
-        })
+            message: error?.message,
+            stack: error?.stack,
+        });
     }
 }

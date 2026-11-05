@@ -186,24 +186,22 @@ export function useEmailData(accessToken: string | undefined) {
 
 
         const handleUndo = useCallback((showToast: (msg: string) => void) => {
-            if(deleteHistory.length === 0) return;
+            if (deleteHistory.length === 0) return;
+
             const lastAction = deleteHistory[deleteHistory.length - 1];
+
             setDeleteHistory((prev) => prev.slice(0, -1));
 
-            if(lastAction.source === "large") {
-                setHeavyEmails((prev) => 
-                    [...lastAction.emails, ...prev]
-                )
-            }else if (lastAction.source === "promotions") {
-                setPromotionsEmails((prev) => 
-                    [...lastAction.emails, ...prev]
-                )
+            if (lastAction.source === "large") {
+                setHeavyEmails((prev) => [...lastAction.emails, ...prev]);
+            } else if (lastAction.source === "promotions") {
+                setPromotionsEmails((prev) => [...lastAction.emails, ...prev]);
             } else {
                 setSpamEmails((prev) => [...lastAction.emails, ...prev]);
-
-                showToast("Restored deleted emails")
             }
-        },[deleteHistory]);
+
+            showToast("Restored emails");
+        }, [deleteHistory]);
 
 
         const isLoading = 

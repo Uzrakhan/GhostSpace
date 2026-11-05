@@ -9,6 +9,11 @@ type Props = {
   formatSize: (bytes: number) => string;
 };
 
+type Message = {
+  role: "user" | "assistant";
+  content: string
+}
+
 export default function AIStorageAdvisor({
   promotionsSize,
   spamSize,
@@ -17,7 +22,8 @@ export default function AIStorageAdvisor({
 }: Props) {
 
     const [plan, setPlan] = useState("")
-    const [question, setQuestion] = useState("");const [response, setResponse] = useState("");
+    const [question, setQuestion] = useState("");
+    const [messages, setMessages] = useState<Message[]>([]);
     const [loading, setLoading] = useState(false)
 
   const recommendations = [
@@ -57,10 +63,12 @@ export default function AIStorageAdvisor({
             "Content-Type": "application/json",
             },
             body: JSON.stringify({
-            promotionsSize,
-            spamSize,
-            duplicateSize,
-            usedPercentage: 83,
+              messages,
+              question,
+              promotionsSize,
+              spamSize,
+              duplicateSize,
+              usedPercentage: 83,
             }),
         }
         );
@@ -92,9 +100,26 @@ export default function AIStorageAdvisor({
             }),
         });
 
+
         const data = await res.json();
 
-        setResponse(data.plan);
+        const userMessage: Message = {
+          role: "user",
+          content: question,
+        };
+
+        const assistantMessage: Message = {
+          role: "assistant",
+          content: data.plan
+        }
+
+        setMessages((prev) => [
+          ...prev,
+          userMessage,
+          assistantMessage
+        ])
+
+        setQuestion("")
     } catch (err) {
         console.error(err);
     } finally {
@@ -153,76 +178,85 @@ export default function AIStorageAdvisor({
 
 
     <div className="mt-6 pt-6 border-t border-white/[0.05]">
-  <p className="text-xs uppercase tracking-[0.2em] text-zinc-600 mb-3">
-    GhostSpace AI
-  </p>
+      <p className="text-xs uppercase tracking-[0.2em] text-zinc-600 mb-3">
+        GhostSpace AI
+      </p>
 
-  <input
-    value={question}
-    onChange={(e) => setQuestion(e.target.value)}
-    placeholder="Why is my storage full?"
-    className="
-      w-full
-      bg-black/20
-      border
-      border-white/10
-      rounded-lg
-      px-4
-      py-3
-      text-sm
-      outline-none
-    "
-  />
-
-  <div className="flex flex-wrap gap-2 mt-3">
-    {[
-      "Why is my storage full?",
-      "What can I delete safely?",
-      "How do I reach 60% usage?",
-      "Which sender uses most space?"
-    ].map((q) => (
-      <button
-        key={q}
-        onClick={() => setQuestion(q)}
+      <input
+        value={question}
+        onChange={(e) => setQuestion(e.target.value)}
+        placeholder="Why is my storage full?"
         className="
-          text-xs
-          px-3
-          py-1
-          rounded-full
+          w-full
+          bg-black/20
           border
           border-white/10
+          rounded-lg
+          px-4
+          py-3
+          text-sm
+          outline-none
+        "
+      />
+
+      <div className="flex flex-wrap gap-2 mt-3">
+        {[
+          "Why is my storage full?",
+          "What can I delete safely?",
+          "How do I reach 60% usage?",
+          "Which sender uses most space?"
+        ].map((q) => (
+          <button
+            key={q}
+            onClick={() => setQuestion(q)}
+            className="
+              text-xs
+              px-3
+              py-1
+              rounded-full
+              border
+              border-white/10
+              hover:bg-white/5
+            "
+          >
+            {q}
+          </button>
+        ))}
+      </div>
+
+      <button
+        onClick={askGhostSpace}
+        disabled={loading || !question}
+        className="
+          mt-4
+          w-full
+          border
+          border-white/10
+          rounded-lg
+          py-3
+          text-sm
           hover:bg-white/5
         "
       >
-        {q}
+        {loading ? "Thinking..." : "Ask GhostSpace AI"}
       </button>
-    ))}
-  </div>
 
-  <button
-    onClick={askGhostSpace}
-    disabled={loading || !question}
-    className="
-      mt-4
-      w-full
-      border
-      border-white/10
-      rounded-lg
-      py-3
-      text-sm
-      hover:bg-white/5
-    "
-  >
-    {loading ? "Thinking..." : "Ask GhostSpace AI"}
-  </button>
-
-  {response && (
-    <div className="mt-4 border border-white/[0.05] rounded-lg p-4">
-      <p className="text-sm text-zinc-400 whitespace-pre-wrap">
-        {response}
-      </p>
-    </div>
-  )}
+      <div className="mt-4 space-y-3 max-h-[350px] overflow-y-auto">
+        {messages.map((msg, i) => (
+          <div 
+            key={i} 
+            className={
+            msg.role === "user" 
+              ? "ml-auto max-w-[85%] rounded-lg p-3 bg-white/10"
+              : "mr-auto max-w-[85%] rounded-lg p-3 border border-white/10"
+            }
+          >
+            <p className="text-sm whitespace-pre-wrap">
+              {msg.content}
+            </p>
+          </div>
+        ))}
+      </div>
     </div>
       
     </div>

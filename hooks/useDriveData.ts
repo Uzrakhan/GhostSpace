@@ -1,5 +1,4 @@
 "use client";
-import { NumberMap } from "framer-motion";
 import { useState, useCallback } from "react";
 
 export function useDriveData(accessToken: string | undefined) {
@@ -14,23 +13,53 @@ export function useDriveData(accessToken: string | undefined) {
 
   
   const fetchDriveData = useCallback(async () => {
-    if (!accessToken) return;
+    if (!accessToken) {
+        console.warn("Drive scan skipped: No access token");
+        setLoading(false);
+        return;
+    }
+
     setLoading(true);
 
-    const res = await fetch("/api/dashboard", {
-      method: "GET",
-      headers: { authorization: accessToken },
-    });
-    const data = await res.json();
+    try {
+        const res = await fetch("/api/dashboard", {
+            method: "GET",
+            headers: {
+                authorization: accessToken,
+            },
+        });
 
-    setDriveFiles(data.driveFiles || []);
-    setLargestDriveFiles(data.largestDriveFiles || []);
-    setCleanupCandidates(data.cleanupCandidates || []);
-    setCleanupCategories(data.cleanupCategories || []);
-    setDuplicateFiles(data.duplicateFiles || []);
-    setDriveSize(data.driveSize || 0);
-    setPhotoAnalytics(data.photoAnalytics || null);
-    setLoading(false);
+        const data = await res.json();
+
+        console.log("Dashboard API status:", res.status);
+        console.log("Dashboard API response:", data);
+
+        if (!res.ok) {
+            throw new Error(data.error || `Dashboard API failed: ${res.status}`);
+        }
+
+        console.log("Drive diagnostics:", {
+            driveFiles: data.driveFiles?.length,
+            largestDriveFiles: data.largestDriveFiles?.length,
+            cleanupCandidates: data.cleanupCandidates?.length,
+            cleanupCategories: data.cleanupCategories?.length,
+            duplicateFiles: data.duplicateFiles?.length,
+            driveSize: data.driveSize,
+        });
+
+        setDriveFiles(data.driveFiles || []);
+        setLargestDriveFiles(data.largestDriveFiles || []);
+        setCleanupCandidates(data.cleanupCandidates || []);
+        setCleanupCategories(data.cleanupCategories || []);
+        setDuplicateFiles(data.duplicateFiles || []);
+        setDriveSize(data.driveSize || 0);
+        setPhotoAnalytics(data.photoAnalytics || null);
+
+    } catch (error) {
+        console.error("Drive scan failed:", error);
+    } finally {
+        setLoading(false);
+    }
   }, [accessToken]);
 
   const removeFiles = (ids: string[]) => {

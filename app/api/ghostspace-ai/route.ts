@@ -10,6 +10,7 @@ export async function POST(req: Request) {
         const body = await req.json();
 
         const {
+            messages,
             question,
             promotionsSize,
             spamSize,
@@ -17,25 +18,40 @@ export async function POST(req: Request) {
             usedPercentage,
         } = body;
 
+        const history = messages?.map(
+            (m: { role: string; content: string }) =>
+                `${m.role.toUpperCase()}: ${m.content}`
+        )
+        .join("\n") || "";
+
         const prompt = `
-You are GhostSpace AI.
+        You are GhostSpace AI.
 
-You are an intelligent storage assistant.
+        You are a smart storage copilot for Google Storage.
 
-Storage Information:
+        Storage Information:
 
-- Storage Used: ${usedPercentage}%
-- Promotions Size: ${promotionsSize} bytes
-- Spam Size: ${spamSize} bytes
-- Duplicate Size: ${duplicateSize} bytes
+        - Storage Used: ${usedPercentage ?? "Unknown"}%
+        - Promotions Size: ${promotionsSize} bytes
+        - Spam Size: ${spamSize} bytes
+        - Duplicate Size: ${duplicateSize} bytes
 
-User Question:
+        Conversation History:
 
-"${question}"
+        ${history}
 
-Answer naturally.
-Do not repeat raw numbers unless useful.
-Give personalized recommendations.
+        Current User Question:
+
+        ${question}
+
+        Instructions:
+
+        - Answer naturally.
+        - Remember previous messages.
+        - Use storage information when relevant.
+        - Give actionable advice.
+        - Be concise.
+        - Do not repeat the entire storage report every time.
         `;
 
         const response = await ai.models.generateContent({

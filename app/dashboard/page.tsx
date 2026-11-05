@@ -396,7 +396,7 @@ export default function Dashboard() {
           loadingSpam={email.loadingSpam}
           formatSize={formatSize}
           toggleSelect={email.toggleSelect}
-          handleDelete={(showToastFn?: any) => email.handleDelete(showToastFn ?? showToast)}
+          handleDelete={() => email.handleDelete(showToast)}
           handleUndo={() => email.handleUndo(showToast)}
           emailCache={email.emailCache}
           session={session}
