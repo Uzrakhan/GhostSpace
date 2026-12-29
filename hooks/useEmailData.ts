@@ -1,250 +1,359 @@
 "use client";
 
 import { useState, useRef, useCallback } from "react";
-
-type Tab = "large" | "promotions" | "spam";
-
-interface Email {
-    id: string;
-    subject: string;
-    from: string;
-    date: string;
-    size: number;
-}
-
+import { createDemoGmailPayload } from "@/lib/demo-data";
+import type {
+  EmailLabel,
+  EmailSummary,
+  EmailTab,
+  MailStats,
+} from "@/lib/types";
 
 interface DeleteAction {
-    emails: Email[];
-    source: Tab;
+  emails: EmailSummary[];
+  source: EmailTab | "mixed";
 }
 
-const MAX_EMAILS = 40;
 const PAGE_SIZE = 10;
 
-export function useEmailData(accessToken: string | undefined) {
-    const queryCache = useRef<Map<string, Email[]>>(new Map());
-    const emailCache = useRef<Map<string, Email>>(new Map());
+export function useEmailData(isDemo = false) {
+  const emailCache = useRef<Map<string, EmailSummary>>(new Map());
 
-    const [heavyEmails, setHeavyEmails] = useState<Email[]>([]);
-    const [promotionsEmails, setPromotionsEmails] = useState<Email[]>([]);
-    const [spamEmails, setSpamEmails] = useState<Email[]>([]);
-    const [deleteHistory, setDeleteHistory] = useState<DeleteAction[]>([]);
-    const [activeTab, setActiveTab] = useState<Tab>("large");
-    const [selectedEmails, setSelectedEmails] = useState<string[]>([]);
-    const [page, setPage] = useState(1);
-    const [loadingLarge, setLoadingLarge] = useState(true);
-    const [loadingPromotions, setLoadingPromotions] = useState(true);
-    const [loadingSpam, setLoadingSpam] = useState(true);
+  const [heavyEmails, setHeavyEmails] = useState<EmailSummary[]>([]);
+  const [promotionsEmails, setPromotionsEmails] = useState<EmailSummary[]>([]);
+  const [spamEmails, setSpamEmails] = useState<EmailSummary[]>([]);
+  const [labels, setLabels] = useState<EmailLabel[]>([]);
+  const [stats, setStats] = useState<MailStats>({
+    inbox: 0,
+    promotions: 0,
+    social: 0,
+    spam: 0,
+  });
 
-    const fetchEmailsByQuery = useCallback(async (query: string): Promise<Email[]> => {
-        if (!accessToken) return [];
-        if (queryCache.current.has(query)) return queryCache.current.get(query)!;
+  const [deleteHistory, setDeleteHistory] = useState<DeleteAction[]>([]);
+  const [activeTab, setActiveTab] = useState<EmailTab>("large");
+  const [selectedEmails, setSelectedEmails] = useState<string[]>([]);
+  const [page, setPage] = useState(1);
+  const [loadingLarge, setLoadingLarge] = useState(true);
+  const [loadingPromotions, setLoadingPromotions] = useState(true);
+  const [loadingSpam, setLoadingSpam] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [cacheSource, setCacheSource] = useState<
+    "redis" | "fresh" | "demo" | null
+  >(null);
 
-        let allMessages: any[] = [];
-        let pageToken: string | null = null;
+  const fetchAll = useCallback(
+    async (forceRefresh = false) => {
+      emailCache.current.clear();
+      setLoadingLarge(true);
+      setLoadingPromotions(true);
+      setLoadingSpam(true);
+      setError(null);
 
-        while (allMessages.length < MAX_EMAILS) {
-            let listResponse: Response;
-            listResponse = await fetch(
-                `https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${encodeURIComponent(query)}&maxResults=20&pageToken=${pageToken || ""}`,
-                {
-                    headers: {
-                        Authorization: `Bearer ${accessToken}`
-                    }
-                }
-            );
-            const data = await listResponse.json();
-            allMessages = [...allMessages, ...(data.messages || [])];
-            pageToken = data.nextPageToken;
-            if (!pageToken || allMessages.length >= MAX_EMAILS) break;
+      if (isDemo) {
+        await new Promise((r) => setTimeout(r, 240));
+        const demo = createDemoGmailPayload();
+        for (const item of [...demo.large, ...demo.promotions, ...demo.spam]) {
+          emailCache.current.set(item.id, item);
+        }
+        setHeavyEmails(demo.large);
+        setPromotionsEmails(demo.promotions);
+        setSpamEmails(demo.spam);
+        setLabels(demo.labels);
+        setStats(demo.stats);
+        setDeleteHistory([]);
+        setSelectedEmails([]);
+        setCacheSource("demo");
+        setPage(1);
+        setLoadingLarge(false);
+        setLoadingPromotions(false);
+        setLoadingSpam(false);
+        return {
+          large: demo.large,
+          promotions: demo.promotions,
+          spam: demo.spam,
+        };
+      }
+
+      try {
+        const url = forceRefresh ? "/api/gmail?refresh=true" : "/api/gmail";
+        const res = await fetch(url, { method: "GET" });
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.error || `Gmail scan failed (${res.status})`);
         }
 
-        const results: Email[] = [];
+        const large: EmailSummary[] = data.large || [];
+        const promotions: EmailSummary[] = data.promotions || [];
+        const spam: EmailSummary[] = data.spam || [];
 
-        for(let i = 0; i < allMessages.length; i += 5) {
-            const batch = allMessages.slice(i, i + 5);
-            const batchResults = await Promise.all(
-                batch.map(async (msg) => {
-                    let emailResponse: Response;
-                    emailResponse = await fetch(
-                        `https://gmail.googleapis.com/gmail/v1/users/me/messages/${msg.id}`,
-                        {
-                            headers: {
-                                Authorization: `Bearer ${accessToken}`
-                            }
-                        }
-                    );
-                    if (!emailResponse.ok) return null
-                    const emailData = await emailResponse.json();
-                    if(!emailData.payload?.headers) return null;
-
-                    const headers = emailData.payload.headers;
-                    const fromRaw = headers.find((h: any) => h.name === "From")?.value || "Unknown";
-
-                    const from = fromRaw.split("<")[0].trim()
-                    const rawSubject = headers.find((h: any) => h.name === "Subject")?.value;
-
-                    const subject = rawSubject?.trim() || `Email from ${from}`;
-
-                    const dateRaw = headers.find((h: any) => h.name === "Date")?.value || "";
-                    const date = new Date(dateRaw).toLocaleDateString();
-                    const size = emailData.sizeEstimate || 0
-
-                    return {
-                        id: msg.id,
-                        subject,
-                        from,
-                        date,
-                        size
-                    }
-                })
-            );
-
-            const valid = batchResults.filter(Boolean) as Email[];
-            valid.forEach((email) => emailCache.current.set(email.id, email));
-            results.push(...valid);
-            await new Promise((resolve) => setTimeout(resolve, 250))
+        for (const item of [...large, ...promotions, ...spam]) {
+          emailCache.current.set(item.id, item);
         }
 
-        queryCache.current.set(query, results);
-        return results;
-    }, [accessToken]);
+        setHeavyEmails(large);
+        setPromotionsEmails(promotions);
+        setSpamEmails(spam);
+        setLabels(data.labels || []);
+        setStats(
+          data.stats || { inbox: 0, promotions: 0, social: 0, spam: 0 }
+        );
+        setCacheSource(data.source ?? null);
+        setPage(1);
 
+        return { large, promotions, spam };
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : "Failed to scan Gmail";
+        console.error("[useEmailData] Gmail scan failed:", err);
+        setError(message);
+        return { large: [], promotions: [], spam: [] };
+      } finally {
+        setLoadingLarge(false);
+        setLoadingPromotions(false);
+        setLoadingSpam(false);
+      }
+    },
+    [isDemo]
+  );
 
-    const fetchAll = useCallback(async () => {
-        queryCache.current.clear()
-        emailCache.current.clear()
-        setLoadingLarge(true)
-        setLoadingPromotions(true)
-        setLoadingSpam(true)
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedEmails((prev) =>
+      prev.includes(id) ? prev.filter((e) => e !== id) : [...prev, id]
+    );
+  }, []);
 
-        const [large, promotions, spam] = await Promise.all([
-            fetchEmailsByQuery("has:attachment larger:1M"),
-            fetchEmailsByQuery("category:promotions"),
-            fetchEmailsByQuery("in:spam"),
+  const removeEmailsByIds = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    const filterOut = (prev: EmailSummary[]) =>
+      prev.filter((e) => !idSet.has(e.id));
+
+    setHeavyEmails(filterOut);
+    setPromotionsEmails(filterOut);
+    setSpamEmails(filterOut);
+    setSelectedEmails((prev) => prev.filter((id) => !idSet.has(id)));
+  }, []);
+
+  const currentEmails =
+    activeTab === "large"
+      ? heavyEmails
+      : activeTab === "promotions"
+      ? promotionsEmails
+      : spamEmails;
+
+  const trashEmailsByIds = useCallback(
+    async (
+      ids: string[],
+      showToast: (msg: string) => void,
+      options?: { skipConfirm?: boolean; source?: EmailTab | "mixed" }
+    ): Promise<{ freed: number; trashedIds: string[] }> => {
+      const uniqueIds = Array.from(new Set(ids));
+      if (uniqueIds.length === 0) {
+        showToast("No emails selected");
+        return { freed: 0, trashedIds: [] };
+      }
+
+      if (!options?.skipConfirm) {
+        const confirmed = confirm(
+          `Move ${uniqueIds.length} email${uniqueIds.length !== 1 ? "s" : ""} to trash?`
+        );
+        if (!confirmed) return { freed: 0, trashedIds: [] };
+      }
+
+      const idSet = new Set(uniqueIds);
+      const emailLookup = new Map<string, EmailSummary>();
+      for (const e of [...heavyEmails, ...promotionsEmails, ...spamEmails]) {
+        emailLookup.set(e.id, e);
+      }
+
+      try {
+        let trashedIds: string[] = [];
+
+        if (isDemo) {
+          await new Promise((r) => setTimeout(r, 200));
+          trashedIds = uniqueIds.filter((id) => emailLookup.has(id));
+        } else {
+          const res = await fetch("/api/gmail/trash", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ids: uniqueIds, action: "trash" }),
+          });
+
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.error || "Failed to move emails to trash");
+          }
+
+          trashedIds = Array.isArray(data.succeeded) ? data.succeeded : [];
+        }
+
+        if (trashedIds.length === 0) {
+          showToast("Could not move emails to trash");
+          return { freed: 0, trashedIds: [] };
+        }
+
+        const deletedEmails = trashedIds
+          .map((id) => emailLookup.get(id))
+          .filter((e): e is EmailSummary => Boolean(e));
+
+        const freed = deletedEmails.reduce((sum, e) => sum + e.size, 0);
+
+        setDeleteHistory((prev) => [
+          ...prev,
+          { emails: deletedEmails, source: options?.source ?? activeTab },
         ]);
 
-        setHeavyEmails(large)
-        setPromotionsEmails(promotions)
-        setSpamEmails(spam)
-        setLoadingLarge(false)
-        setLoadingPromotions(false)
-        setLoadingSpam(false)
+        removeEmailsByIds(trashedIds);
+        showToast(
+          `${trashedIds.length} email${trashedIds.length !== 1 ? "s" : ""} moved to trash${isDemo ? " (demo)" : ""}`
+        );
 
-        return {
-            large,
-            promotions,
-            spam
+        return { freed, trashedIds };
+      } catch (err) {
+        console.error("[useEmailData] Trash failed:", err);
+        showToast("Failed to move emails to trash");
+        return { freed: 0, trashedIds: [] };
+      } finally {
+        setSelectedEmails((prev) => prev.filter((id) => !idSet.has(id)));
+      }
+    },
+    [
+      isDemo,
+      heavyEmails,
+      promotionsEmails,
+      spamEmails,
+      activeTab,
+      removeEmailsByIds,
+    ]
+  );
+
+  const handleDelete = useCallback(
+    async (showToast: (msg: string) => void) => {
+      return trashEmailsByIds(selectedEmails, showToast, {
+        source: activeTab,
+      });
+    },
+    [selectedEmails, trashEmailsByIds, activeTab]
+  );
+
+  const handleUndo = useCallback(
+    async (showToast: (msg: string) => void) => {
+      if (deleteHistory.length === 0) return;
+
+      const lastAction = deleteHistory[deleteHistory.length - 1];
+      const idsToRestore = lastAction.emails.map((e) => e.id);
+
+      try {
+        let restoredIds = new Set<string>();
+
+        if (isDemo) {
+          await new Promise((r) => setTimeout(r, 150));
+          restoredIds = new Set(idsToRestore);
+        } else {
+          const res = await fetch("/api/gmail/trash", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ids: idsToRestore, action: "untrash" }),
+          });
+
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.error || "Failed to restore emails");
+          }
+
+          restoredIds = new Set<string>(data.succeeded || []);
         }
-    }, [fetchEmailsByQuery]);
 
-    const toggleSelect = useCallback((id: string) => {
-        setSelectedEmails((prev) => prev.includes(id) ? prev.filter((e) => e !== id) : [...prev, id])
-    },[]);
+        const restoredEmails = lastAction.emails.filter((e) =>
+          restoredIds.has(e.id)
+        );
 
-    const currentEmails = activeTab === "large" ? heavyEmails
-        : activeTab === "promotions" ? promotionsEmails
-        : spamEmails;
-
-    
-        const handleDelete = useCallback(async (showToast: (msg: string) => void) => {
-            if(!accessToken || selectedEmails.length === 0) {
-                showToast("No emails selected")
-                return;
-            }
-
-            const confirmed = confirm(`Move ${selectedEmails.length} emails to trash?`);
-            if (!confirmed) return;
-
-            const deletedEmails = currentEmails.filter((e) => selectedEmails.includes(e.id));
-
-            setDeleteHistory((prev) => 
-            [...prev, { emails: deletedEmails, source: activeTab }]
-            );
-
-            await Promise.all(
-                selectedEmails.map((id) => 
-                    fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}/trash`,
-                        {
-                            method: "POST",
-                            headers: {
-                                Authorization: `Bearer ${accessToken}`
-                            }
-                        }
-                    )
-                )
-            );
-
-            showToast(`${selectedEmails.length} emails moved to trash`);
-
-            const removeDeleted = (prev: Email[]) => prev.filter((e) => !selectedEmails.includes(e.id));
-            setHeavyEmails(removeDeleted)
-            setPromotionsEmails(removeDeleted)
-            setSpamEmails(removeDeleted);
-            setSelectedEmails([]);
-        },[accessToken, selectedEmails, currentEmails, activeTab]);
-
-
-        const handleUndo = useCallback((showToast: (msg: string) => void) => {
-            if (deleteHistory.length === 0) return;
-
-            const lastAction = deleteHistory[deleteHistory.length - 1];
-
-            setDeleteHistory((prev) => prev.slice(0, -1));
-
-            if (lastAction.source === "large") {
-                setHeavyEmails((prev) => [...lastAction.emails, ...prev]);
-            } else if (lastAction.source === "promotions") {
-                setPromotionsEmails((prev) => [...lastAction.emails, ...prev]);
-            } else {
-                setSpamEmails((prev) => [...lastAction.emails, ...prev]);
-            }
-
-            showToast("Restored emails");
-        }, [deleteHistory]);
-
-
-        const isLoading = 
-            activeTab === "large" ? loadingLarge
-            : activeTab === "promotions" ?loadingPromotions
-            : loadingSpam;
-
-        const paginatedEmails = currentEmails.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
-        const totalSize = heavyEmails.reduce((sum, e) => sum + e.size, 0);
-
-        const spamSize = spamEmails.reduce((sum, e) => sum + e.size, 0);
-        const promotionsSize = promotionsEmails.reduce((sum, e) => sum + e.size, 0);
-
-        const sortedEmails = [...heavyEmails].sort((a,b) => b.size - a.size)
-
-
-        return {
-            heavyEmails,
-            promotionsEmails,
-            spamEmails,
-            currentEmails,
-            paginatedEmails,
-            sortedEmails,
-            totalSize,
-            spamSize,
-            promotionsSize,
-            activeTab,
-            setActiveTab,
-            selectedEmails,
-            setSelectedEmails,
-            page,
-            setPage,
-            PAGE_SIZE,
-            isLoading,
-            loadingLarge,
-            loadingPromotions,
-            loadingSpam,
-            deleteHistory,
-            toggleSelect,
-            handleDelete,
-            handleUndo,
-            fetchAll,
-            emailCache
+        if (restoredEmails.length === 0) {
+          showToast("Failed to restore emails from Gmail Trash");
+          return;
         }
+
+        setDeleteHistory((prev) => prev.slice(0, -1));
+
+        if (lastAction.source === "large") {
+          setHeavyEmails((prev) => [...restoredEmails, ...prev]);
+        } else if (lastAction.source === "promotions") {
+          setPromotionsEmails((prev) => [...restoredEmails, ...prev]);
+        } else if (lastAction.source === "spam") {
+          setSpamEmails((prev) => [...restoredEmails, ...prev]);
+        } else {
+          setHeavyEmails((prev) => [
+            ...restoredEmails.filter((e) => e.size >= 1024 * 1024),
+            ...prev,
+          ]);
+          setPromotionsEmails((prev) => [
+            ...restoredEmails.filter((e) => e.size < 1024 * 1024),
+            ...prev,
+          ]);
+        }
+
+        showToast(
+          `Restored ${restoredEmails.length} email${restoredEmails.length !== 1 ? "s" : ""} from Trash${isDemo ? " (demo)" : ""}`
+        );
+      } catch (err) {
+        console.error("[useEmailData] Untrash failed:", err);
+        showToast("Failed to restore emails");
+      }
+    },
+    [isDemo, deleteHistory]
+  );
+
+  const isLoading =
+    activeTab === "large"
+      ? loadingLarge
+      : activeTab === "promotions"
+      ? loadingPromotions
+      : loadingSpam;
+
+  const paginatedEmails = currentEmails.slice(
+    (page - 1) * PAGE_SIZE,
+    page * PAGE_SIZE
+  );
+
+  const totalSize = heavyEmails.reduce((sum, e) => sum + e.size, 0);
+  const spamSize = spamEmails.reduce((sum, e) => sum + e.size, 0);
+  const promotionsSize = promotionsEmails.reduce((sum, e) => sum + e.size, 0);
+  const sortedEmails = [...heavyEmails].sort((a, b) => b.size - a.size);
+
+  return {
+    heavyEmails,
+    promotionsEmails,
+    spamEmails,
+    labels,
+    stats,
+    currentEmails,
+    paginatedEmails,
+    sortedEmails,
+    totalSize,
+    spamSize,
+    promotionsSize,
+    activeTab,
+    setActiveTab,
+    selectedEmails,
+    setSelectedEmails,
+    page,
+    setPage,
+    PAGE_SIZE,
+    isLoading,
+    loadingLarge,
+    loadingPromotions,
+    loadingSpam,
+    error,
+    cacheSource,
+    deleteHistory,
+    toggleSelect,
+    removeEmailsByIds,
+    trashEmailsByIds,
+    handleDelete,
+    handleUndo,
+    fetchAll,
+    emailCache,
+  };
 }

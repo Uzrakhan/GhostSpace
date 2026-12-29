@@ -160,7 +160,7 @@ function StepCard({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1 flex-wrap">
             <span className="text-lg">{step.icon}</span>
-            <span className={`gs-mono text-[13px] font-medium ${checked ? "line-through text-zinc-600" : "text-white/90"}`}>
+            <span className={`gs-mono text-[13px] font-medium ${checked ? "line-through text-zinc-400" : "text-white/90"}`}>
               {step.title}
             </span>
             <span
@@ -188,7 +188,7 @@ function StepCard({
 
             <button
               onClick={() => setShowTip((v) => !v)}
-              className="gs-mono text-[10px] text-zinc-700 hover:text-zinc-400 transition"
+              className="gs-mono text-[10px] text-zinc-400 hover:text-zinc-400 transition"
             >
               {showTip ? "hide tip" : "how? →"}
             </button>
@@ -214,11 +214,11 @@ function StepCard({
 
         {/* Estimated saving */}
         <div className="text-right flex-shrink-0">
-          <p className="gs-mono text-[10px] text-zinc-600 uppercase tracking-[0.1em]">saves ~</p>
+          <p className="gs-mono text-[10px] text-zinc-400 uppercase tracking-[0.1em]">saves ~</p>
           <p className="gs-syne text-lg font-bold" style={{ color: checked ? "#3f3f46" : colors.text }}>
             {step.estimatedSavingPercent}%
           </p>
-          <p className="gs-mono text-[9px] text-zinc-700">of Photos</p>
+          <p className="gs-mono text-[9px] text-zinc-400">of Photos</p>
         </div>
       </div>
     </motion.div>
@@ -278,22 +278,22 @@ export default function PhotosCleanupGuide({
       {/* Header */}
       <div className="flex items-start justify-between mb-2">
         <div>
-          <p className="gs-mono text-[10px] uppercase tracking-[0.3em] text-zinc-600 mb-3">
+          <p className="gs-mono text-[10px] uppercase tracking-[0.3em] text-zinc-400 mb-3">
             Google Photos
           </p>
           <h2 className="gs-syne text-3xl font-bold tracking-tight">
             Photos cleanup guide
           </h2>
-          <p className="gs-mono text-[12px] text-zinc-600 mt-2">
+          <p className="gs-mono text-[12px] text-zinc-400 mt-2">
             API-restricted · manual steps with direct links
           </p>
         </div>
 
         {/* Photos usage bubble */}
         <div className="text-right border border-white/[0.07] rounded-2xl px-5 py-4 bg-white/[0.015]">
-          <p className="gs-mono text-[10px] text-zinc-600 uppercase tracking-[0.15em] mb-1">Photos using</p>
+          <p className="gs-mono text-[10px] text-zinc-400 uppercase tracking-[0.15em] mb-1">Photos using</p>
           <p className="gs-syne text-2xl font-bold text-white">{formatSize(estimatedPhotosUsage)}</p>
-          <p className="gs-mono text-[10px] text-zinc-600 mt-1">~{photosPercent}% of your quota</p>
+          <p className="gs-mono text-[10px] text-zinc-400 mt-1">~{photosPercent}% of your quota</p>
         </div>
       </div>
 
@@ -315,8 +315,8 @@ export default function PhotosCleanupGuide({
       {/* Progress */}
       <div className="grid sm:grid-cols-3 gap-4 mb-8">
         <div className="border border-white/[0.06] rounded-2xl p-4 bg-white/[0.01]">
-          <p className="gs-mono text-[10px] text-zinc-600 uppercase tracking-[0.2em] mb-2">Steps done</p>
-          <p className="gs-syne text-3xl font-bold">{checked.size}<span className="text-zinc-700 text-xl">/{STEPS.length}</span></p>
+          <p className="gs-mono text-[10px] text-zinc-400 uppercase tracking-[0.2em] mb-2">Steps done</p>
+          <p className="gs-syne text-3xl font-bold">{checked.size}<span className="text-zinc-400 text-xl">/{STEPS.length}</span></p>
           <div className="h-1 rounded-full bg-white/[0.05] mt-3 overflow-hidden">
             <motion.div
               className="h-full rounded-full bg-white/30"
@@ -327,17 +327,17 @@ export default function PhotosCleanupGuide({
         </div>
 
         <div className="border border-white/[0.06] rounded-2xl p-4 bg-white/[0.01]">
-          <p className="gs-mono text-[10px] text-zinc-600 uppercase tracking-[0.2em] mb-2">Est. freed</p>
+          <p className="gs-mono text-[10px] text-zinc-400 uppercase tracking-[0.2em] mb-2">Est. freed</p>
           <p className="gs-syne text-3xl font-bold text-emerald-400">
             {estimatedFreed > 0 ? formatSize(estimatedFreed) : "—"}
           </p>
-          <p className="gs-mono text-[10px] text-zinc-700 mt-1">conservative estimate</p>
+          <p className="gs-mono text-[10px] text-zinc-400 mt-1">conservative estimate</p>
         </div>
 
         <div className="border border-white/[0.06] rounded-2xl p-4 bg-white/[0.01]">
-          <p className="gs-mono text-[10px] text-zinc-600 uppercase tracking-[0.2em] mb-2">Biggest win</p>
+          <p className="gs-mono text-[10px] text-zinc-400 uppercase tracking-[0.2em] mb-2">Biggest win</p>
           <p className="gs-syne text-lg font-bold">Storage Saver</p>
-          <p className="gs-mono text-[10px] text-zinc-600 mt-1">can save up to 30% of Photos</p>
+          <p className="gs-mono text-[10px] text-zinc-400 mt-1">can save up to 30% of Photos</p>
         </div>
       </div>
 
@@ -350,7 +350,7 @@ export default function PhotosCleanupGuide({
             className={`gs-mono text-[10px] px-3 py-1.5 rounded-lg border transition-all ${
               filter === f
                 ? "bg-white/10 border-white/20 text-white"
-                : "border-white/[0.06] text-zinc-600 hover:text-zinc-400"
+                : "border-white/[0.06] text-zinc-400 hover:text-zinc-400"
             }`}
           >
             {f === "all" ? "All steps" : f === "auto" ? "⚡ Quick wins" : "🖱 Manual"}
@@ -362,7 +362,7 @@ export default function PhotosCleanupGuide({
               setChecked(new Set());
               try { localStorage.removeItem("gs_photos_steps"); } catch {}
             }}
-            className="gs-mono text-[10px] text-zinc-700 hover:text-zinc-500 transition ml-auto"
+            className="gs-mono text-[10px] text-zinc-400 hover:text-zinc-500 transition ml-auto"
           >
             Reset progress
           </button>

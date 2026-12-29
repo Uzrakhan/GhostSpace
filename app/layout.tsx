@@ -1,23 +1,65 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Syne, DM_Mono, Inter } from "next/font/google";
 import "./globals.css";
 import Providers from "./providers";
 import SmoothScroll from "./components/SmoothScroll";
 import CursorGlow from "./components/CursorGlow";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const syne = Syne({
+  variable: "--font-syne",
   subsets: ["latin"],
+  weight: ["600", "700", "800"],
+});
+
+const dmMono = DM_Mono({
+  variable: "--font-dm-mono",
+  subsets: ["latin"],
+  weight: ["300", "400", "500"],
 });
 
 export const metadata: Metadata = {
-  title: "GhostSpace",
-  description: "Gmail analyser",
+  metadataBase: new URL("https://ghost-space.vercel.app"),
+  title: {
+    default: "GhostSpace — Google Storage Intelligence & Safe Cleanup",
+    template: "%s · GhostSpace",
+  },
+  description:
+    "Spot exact MD5 Drive duplicates, heavy Gmail senders, and forgotten files—then reclaim gigabytes safely via 30-day Trash with real Undo.",
+  keywords: [
+    "Google Drive cleaner",
+    "Gmail storage cleanup",
+    "MD5 duplicate finder",
+    "Google storage analytics",
+    "GhostSpace",
+  ],
+  openGraph: {
+    type: "website",
+    url: "https://ghost-space.vercel.app",
+    siteName: "GhostSpace",
+    title: "GhostSpace — Reclaim Your Google Storage Safely",
+    description:
+      "Find exact MD5 Drive duplicates, audit heavy Gmail senders, and reclaim gigabytes via reversible 30-day Trash. Includes a 1-click interactive demo.",
+    images: [
+      {
+        url: "/dashboard-preview.png",
+        width: 1200,
+        height: 630,
+        alt: "GhostSpace storage intelligence dashboard",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "GhostSpace — Reclaim Your Google Storage Safely",
+    description:
+      "MD5 duplicate detection, Gmail sender audit, sandboxed email viewer, and Gemini AI storage copilot. Try the live interactive demo.",
+    images: ["/dashboard-preview.png"],
+  },
 };
 
 export default function RootLayout({
@@ -28,9 +70,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${inter.variable} ${syne.variable} ${dmMono.variable} h-full antialiased dark`}
     >
-      <body className="min-h-full flex flex-col">
+      <body className="min-h-full flex flex-col bg-[#08080a] text-zinc-100">
         <Providers>
           <SmoothScroll />
           <CursorGlow />

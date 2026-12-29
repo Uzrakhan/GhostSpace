@@ -3,467 +3,375 @@
 import Link from "next/link";
 import { useSession, signOut } from "next-auth/react";
 import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
-import gsap from "gsap";
-import FadeUp from "./components/FadeUp";
+import GhostLogo from "@/components/GhostLogo";
+import XRayHero from "@/components/landing/XRayHero";
+import {
+  AIChatPhoneDemo,
+  InteractiveBreakdownCard,
+  DesktopAppShowcase,
+  ArchitectureDiagram,
+  BeforeAfterStrip,
+} from "@/components/landing/ProductShowcase";
 
-function GlitchText({ children }: { children: string }) {
-  const [active, setActive] = useState(false);
-  useEffect(() => {
-    const iv = setInterval(() => {
-      setActive(true);
-      setTimeout(() => setActive(false), 160);
-    }, 4000 + Math.random() * 2000);
-  },[]);
-
+function Reveal({
+  children,
+  delay = 0,
+  className = "",
+}: {
+  children: React.ReactNode;
+  delay?: number;
+  className?: string;
+}) {
   return (
-    <span className="relative inline-block">
-      <span className="relative z-10">
-        {children}
-      </span>
-      {active && (
-        <>
-          <span
-            className="absolute inset-0 text-red-400/60"
-            style={{ clipPath: "inset(40% 0 50%)", transform: "translate(-2px 0)" }}
-            aria-hidden
-          >
-            {children}
-          </span>
-          <span
-            className="absolute inset-0 text-blue-400/60"
-            style={{ clipPath: "inset(10% 0 80% 0)", transform: "translate(2px,0)" }}
-            aria-hidden
-          >
-            {children}
-          </span>
-        </>
-      )}
-    </span>
-  )
-}
-
-const TICKERS = [
-  "127 GB RECLAIMED TODAY","2.4M EMAILS ANALYZED",
-  "ZERO DATA LEAVES YOUR ACCOUNT","READ-ONLY ACCESS","GMAIL + DRIVE COVERAGE",
-];
-
-function TickerBar() {
-  const items = ["127 GB RECLAIMED TODAY","2.4M EMAILS ANALYZED","ZERO DATA LEAVES YOUR ACCOUNT","READ-ONLY ACCESS","GMAIL + DRIVE COVERAGE","INSTANT SCAN ENGINE"];
-  return (
-    <div className="overflow-hidden birder-b border-white/6 py-2.5 bg-white/1">
-      <motion.div
-        className="flex gap-14 whitespace-nowrap"
-        animate={{ x: ["0%", "-50%"] }}
-        transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
-      >
-        {[...items, ...items].map((t, i) => (
-          <span key={i} style={{ fontFamily:"'DM Mono',monospace", fontSize:10, letterSpacing:"0.28em", textTransform:"uppercase", color:"#444" }}>
-            <span style={{ color:"rgba(255,255,255,0.12)", marginRight:14 }}>◆</span>{t}
-          </span>
-        ))}
-      </motion.div>
-    </div>
-  )
-}
-
-
-function StorageViz() {
-  const bars = [
-    { label: "Google Photos", pct: 78 },
-    { label: "Drive Files", pct: 52 },
-    { label: "Gmail", pct: 24 },
-    { label: "Spam", pct: 8 },
-  ];
-
-  return (
-    <div className="space-y-5">
-      {bars.map((b) => (
-        <div key={b.label}>
-          <div className="flex justify-between mb-2">
-            <span>{b.label}</span>
-            <span>{b.pct}%</span>
-          </div>
-
-          <div className="h-2 bg-white/10 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-white rounded-full"
-              style={{ width: `${b.pct}%` }}
-            />
-          </div>
-        </div>
-      ))}
-    </div>
+    <motion.div
+      initial={{ opacity: 0.75, y: 14 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: "some" }}
+      transition={{ duration: 0.5, delay, ease: [0.22, 1, 0.36, 1] }}
+      className={className}
+    >
+      {children}
+    </motion.div>
   );
 }
-
-
-// DOT GRID BG
-function GridBg() {
-  return (
-    <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
-      <svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
-            <path d="M 60 0 L 0 0 0 60" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="1"/>
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#grid)" />
-      </svg>
-      <div className="absolute inset-0" style={{ background:"radial-gradient(ellipse at center, transparent 20%, #080808 80%)" }}/>
-    </div>
-  )
-}
-
-
-//CRT SCANLINES
-function ScanLines() {
-  return (
-    <div className="pointer-events-none  z-50 fixed inset-0 z-50 opacity-[0.06]" style={{ backgroundImage: "repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(255,255,255,0.1) 3px , rgba(255,255,255,0.1) 4px)" }} />
-  )
-}
-
-
 
 export default function Home() {
   const { data: session } = useSession();
 
-  useEffect(() => {
-    gsap.from(".hero-title", {
-      opacity: 0,
-      y: 50,
-      duration: 1,
-      ease: "power3.out",
-    });
-
-    gsap.from(".hero-sub", {
-      opacity: 0,
-      y: 30,
-      delay: 0.2,
-      duration: 1,
-    });
-
-    gsap.from(".hero-buttons", {
-      opacity: 0,
-      y: 20,
-      delay: 0.4,
-      duration: 1,
-    });
-  }, []);
-
   return (
-    <main className="relative min-h-screen text-white overflow-hidden" style={{ backgroundColor:"#080808" }}>
+    <main className="relative min-h-screen bg-[#08080a] text-zinc-100 overflow-x-hidden">
+      <div
+        className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[960px] h-[440px]"
+        style={{
+          background:
+            "radial-gradient(ellipse at top, rgba(99, 102, 241, 0.14) 0%, transparent 68%)",
+        }}
+      />
 
+      {/* ── NAVBAR ── */}
+      <nav
+        className="sticky top-0 z-40 border-b border-white/[0.08]"
+        style={{
+          backdropFilter: "blur(18px)",
+          backgroundColor: "rgba(8, 8, 10, 0.88)",
+        }}
+      >
+        <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+          <Link
+            href="/"
+            className="flex items-center gap-2.5 text-white font-semibold"
+          >
+            <GhostLogo size={28} />
+            <span className="gs-syne text-sm font-bold tracking-tight">
+              GhostSpace
+            </span>
+          </Link>
 
-      <style jsx global>{`
-        @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@700;800&display=swap');
-        .gs-syne  { font-family: 'Syne', sans-serif; }
-        .gs-mono  { font-family: 'DM Mono', monospace; }
-      `}</style>
-
-      <ScanLines />
-      <GridBg />
-        
-      {/* subtle ambient glow */}
-      <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[700px] h-[420px] rounded-full"
-        style={{ background:"radial-gradient(circle, rgba(255,255,255,0.035) 0%, transparent 70%)" }}/>
-
-      {/**NAVBAR */}
-      <nav className="sticky top-0 z-40 border-b border-white/[0.06]"
-        style={{ backdropFilter:"blur(20px)", backgroundColor:"rgba(8,8,8,0.88)" }}>
-
-          <div className="max-w-7xl mx-auto px-6 lg:px-8 h-14 flex justify-between items-center">
-            <Link href="/" className="gs-mono text-sm font-medium text-white/90 hover:text-white transition">
-              GhostSpace <span>_</span>
+          <div className="hidden md:flex items-center gap-8 text-xs text-zinc-400">
+            <Link href="#ai-copilot" className="hover:text-white transition">
+              AI
             </Link>
+            <Link href="#how-it-works" className="hover:text-white transition">
+              Audit
+            </Link>
+            <Link href="#web-app" className="hover:text-white transition">
+              App
+            </Link>
+            <Link href="#security" className="hover:text-white transition">
+              Security
+            </Link>
+          </div>
 
-
-            <div className="hidden md:flex items-center gap-8 gs-mono text-[11px] text-zinc-600 tracking-[0.12em] uppercase">
-              <Link href="#" className="hover:text-white/60 transition">
-                Product
-              </Link>
-              <Link href="/privacy" className="hover:text-white/60 transition">
-                Privacy Policy
-              </Link>
-              <Link href="/terms" className="hover:text-white/60 transition">
-                Terms Of Service
-              </Link>
-              
-            </div>
-
-            <div className="flex items-center gap-3">
-              {session ? (
+          <div className="flex items-center gap-4">
+            {session ? (
               <>
-                <div className="flex items-center gap-2.5 px-3 py-1.5 border border-white/[0.08] rounded-md">
-                  {session.user?.image && (
-                    <img src={session.user.image} className="w-5 h-5 rounded-full grayscale" />
-                  )}
-                  <span className="gs-mono text-[11px] text-zinc-400 hidden sm:block">{session.user?.name}</span>
-                </div>
-                <button onClick={() => signOut({ callbackUrl:"/" })}
-                  className="gs-mono text-[11px] px-3 py-1.5 border border-white/[0.08] rounded-md text-zinc-600 hover:text-white/70 hover:border-white/20 transition">
+                <Link
+                  href="/dashboard"
+                  className="text-xs px-4 py-2 rounded-full bg-white text-black font-semibold hover:bg-zinc-200 transition"
+                >
+                  Dashboard
+                </Link>
+                <button
+                  onClick={() => signOut({ callbackUrl: "/" })}
+                  className="text-xs text-zinc-400 hover:text-white transition"
+                >
                   Sign out
                 </button>
               </>
-              ) : (
-                <Link href="/api/auth/signin/google"
-                  className="gs-mono text-[11px] px-4 py-1.5 bg-white text-black rounded-md font-medium hover:bg-zinc-200 transition">
-                  Connect Google Account →
+            ) : (
+              <>
+                <Link
+                  href="/signin"
+                  className="text-xs text-zinc-400 hover:text-white transition"
+                >
+                  Sign in
                 </Link>
-              )}
-            </div>
+                <Link
+                  href="/dashboard?demo=true"
+                  className="text-xs px-4 py-2 rounded-full bg-white text-black font-semibold hover:bg-zinc-200 transition"
+                >
+                  Live demo
+                </Link>
+              </>
+            )}
           </div>
+        </div>
       </nav>
 
-      <TickerBar />
+      {/* ── SECTION 1: X-RAY GHOST SCANNER HERO ── */}
+      <XRayHero isSignedIn={Boolean(session)} />
 
-      <FadeUp>
-        {/**HERO */}
-        <section className="relative py-36 px-6 text-center overflow-hidden">
-          <div className="relative z-10">
+      {/* ── SECTION 2: AI COPILOT ── */}
+      <section
+        id="ai-copilot"
+        className="border-t border-white/[0.08] py-20 md:py-28 px-6 max-w-5xl mx-auto grid md:grid-cols-12 gap-10 md:gap-16 items-center"
+      >
+        <Reveal className="md:col-span-5 order-2 md:order-1">
+          <AIChatPhoneDemo />
+        </Reveal>
 
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.6 }}
-              className="gs-mono text-[10px] tracking-[0.35em] text-zinc-600 uppercase mb-8 flex items-center justify-center gap-3"
-            >
-              <span className="inline-block w-5 h-px bg-zinc-800" />
-                Google Storage Intelligence
-              <span className="inline-block w-5 h-px bg-zinc-800"/>
-            </motion.div>
+        <Reveal
+          delay={0.08}
+          className="md:col-span-7 order-1 md:order-2 space-y-4"
+        >
+          <p className="gs-mono text-[11px] uppercase tracking-[0.22em] text-indigo-400">
+            AI Copilot
+          </p>
+          <h2 className="gs-syne text-3xl sm:text-4xl font-bold tracking-tight text-white">
+            Ask your storage.
+          </h2>
+          <p className="text-sm sm:text-base text-zinc-400 max-w-sm leading-relaxed">
+            Instant cleanup plans grounded in your live quota—zero email bodies
+            sent.
+          </p>
+        </Reveal>
+      </section>
 
+      {/* ── SECTION 3: HOW IT WORKS ── */}
+      <section
+        id="how-it-works"
+        className="border-t border-white/[0.08] py-20 md:py-28 px-6 max-w-5xl mx-auto"
+      >
+        <Reveal className="mb-10 space-y-2">
+          <p className="gs-mono text-[11px] uppercase tracking-[0.22em] text-indigo-400">
+            How it works
+          </p>
+          <h2 className="gs-syne text-3xl sm:text-4xl font-bold tracking-tight text-white">
+            Clutter, made clear.
+          </h2>
+        </Reveal>
 
-            <h1 className="hero-title gs-syne text-5xl md:text-7xl font-bold tracking-[-0.03em] leading-[1.02] max-w-4xl mx-auto">
-              <GlitchText>Your google storage</GlitchText><br/>
-              <span className="text-white/20">is silently filling up.</span><br/>
-              <span className="text-white">Ghostspace shows why.</span>
-            </h1>
+        <div className="grid md:grid-cols-12 gap-10 items-start">
+          <Reveal className="md:col-span-7">
+            <InteractiveBreakdownCard />
+          </Reveal>
 
+          <Reveal delay={0.08} className="md:col-span-5">
+            <ol className="space-y-5">
+              {[
+                { num: "1", title: "Server-side scan", desc: "HTTP-only OAuth." },
+                { num: "2", title: "MD5 & senders", desc: "Catches renamed dupes." },
+                { num: "3", title: "Redis cache", desc: "Per-user SHA-256 keys." },
+                { num: "4", title: "30-day Trash", desc: "Real Gmail /untrash Undo." },
+              ].map((step) => (
+                <li key={step.num} className="flex items-start gap-3.5">
+                  <span className="w-7 h-7 rounded-full border border-indigo-400/35 bg-indigo-500/15 text-indigo-300 gs-mono text-xs flex items-center justify-center flex-shrink-0">
+                    {step.num}
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-medium text-white">
+                      {step.title}
+                    </h3>
+                    <p className="text-xs text-zinc-400 mt-0.5">{step.desc}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </Reveal>
+        </div>
+      </section>
 
-            <p className="hero-sub gs-mono mt-7 max-w-md mx-auto text-[13px] text-zinc-500 leading-relaxed">
-              GhostSpace analyzes Gmail, Google Drive, and soon Google Photos
-              to uncover what’s actually consuming your storage.
-            </p>
+      {/* ── SECTION 4: WEB APP PREVIEW ── */}
+      <section
+        id="web-app"
+        className="border-t border-white/[0.08] py-20 md:py-28 px-6 max-w-5xl mx-auto"
+      >
+        <Reveal className="mb-10 space-y-2">
+          <p className="gs-mono text-[11px] uppercase tracking-[0.22em] text-indigo-400">
+            Web App
+          </p>
+          <h2 className="gs-syne text-3xl sm:text-4xl font-bold tracking-tight text-white">
+            Files, senders, emails. One view.
+          </h2>
+        </Reveal>
 
+        <Reveal delay={0.06}>
+          <DesktopAppShowcase />
+        </Reveal>
+      </section>
 
-            <div className="hero-buttons mt-10 flex gap-4 justify-center flex-wrap">
-              <Link 
-                href={session ? "/dashboard" : "/api/auth/signin/google"}
-                className="gs-syne bg-white text-black px-6 py-3 rounded-md text-sm font-bold hover:bg-zinc-200 transition"
+      {/* ── SECTION 5: ARCHITECTURE & SECURITY ── */}
+      <section
+        id="security"
+        className="border-t border-white/[0.08] py-20 md:py-28 px-6 max-w-5xl mx-auto space-y-8"
+      >
+        <Reveal className="space-y-2">
+          <p className="gs-mono text-[11px] uppercase tracking-[0.22em] text-indigo-400">
+            Architecture
+          </p>
+          <h2 className="gs-syne text-3xl sm:text-4xl font-bold tracking-tight text-white">
+            Built to clean safely.
+          </h2>
+        </Reveal>
+
+        <Reveal delay={0.06}>
+          <ArchitectureDiagram />
+        </Reveal>
+      </section>
+
+      {/* ── SECTION 6: BEFORE / AFTER + FINAL CTA ── */}
+      <section className="border-t border-white/[0.08] py-20 md:py-24 px-6">
+        <div className="max-w-5xl mx-auto space-y-14">
+          <Reveal>
+            <BeforeAfterStrip />
+          </Reveal>
+
+          <Reveal className="max-w-lg mx-auto text-center space-y-5">
+            <h2 className="gs-syne text-3xl sm:text-4xl font-bold tracking-tight text-white">
+              Stop paying for clutter.
+            </h2>
+            <div className="flex flex-wrap justify-center gap-3">
+              <Link
+                href="/dashboard?demo=true"
+                className="px-6 py-3 rounded-full bg-white text-black text-sm font-semibold hover:bg-zinc-200 transition"
               >
-                Analyze Storage
+                Open interactive demo
+              </Link>
+              <Link
+                href={session ? "/dashboard" : "/signin"}
+                className="px-6 py-3 rounded-full border border-white/20 text-white text-sm font-medium hover:border-indigo-400/50 hover:bg-indigo-500/10 transition"
+              >
+                {session ? "Go to dashboard" : "Connect Google"}
               </Link>
             </div>
+          </Reveal>
+        </div>
+      </section>
 
-            <p className="gs-mono text-zinc-700 text-[10px] mt-5 tracking-[0.2em] uppercase">
-              Read-only access · Your data never leaves your account
-            </p>
-          </div>
+      {/* ── FOOTER WITH ARCHITECTURAL BRAND ART ── */}
+      <footer className="relative border-t border-white/[0.08] pt-10 pb-6 px-6 bg-[#060608] overflow-hidden">
+        <div
+          className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 w-[820px] h-[240px]"
+          style={{
+            background:
+              "radial-gradient(ellipse at bottom, rgba(99, 102, 241, 0.16) 0%, transparent 70%)",
+          }}
+        />
 
-          {/* dashboard preview — your original image */}
-          <div className="relative mt-24 max-w-6xl mx-auto">
-            <div className="rounded-xl overflow-hidden border border-white/[0.07] shadow-2xl">
-              <img src="/dashboard-preview.png" className="w-full"/>
+        <div className="relative z-10 max-w-5xl mx-auto">
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-8 border-b border-white/[0.06]">
+            <div className="flex items-center gap-2">
+              <GhostLogo size={22} />
+              <span className="gs-syne text-xs font-bold text-white">
+                GhostSpace
+              </span>
+            </div>
+
+            <div className="flex items-center gap-6 text-xs text-zinc-400">
+              <Link
+                href="/dashboard?demo=true"
+                className="hover:text-white transition"
+              >
+                Demo
+              </Link>
+              <Link href="/privacy" className="hover:text-white transition">
+                Privacy
+              </Link>
+              <Link href="/terms" className="hover:text-white transition">
+                Terms
+              </Link>
+              <span className="text-zinc-600">© 2026</span>
             </div>
           </div>
-        </section>
-      </FadeUp>
 
-      {/* ── HOW IT WORKS ── */}
-      <motion.section
-        initial={{ opacity:0, y:60 }} whileInView={{ opacity:1, y:0 }}
-        transition={{ duration:0.8 }} viewport={{ once:true }}
-        className="border-t border-white/[0.06] py-28 px-6 max-w-6xl mx-auto text-center">
- 
-        <p className="gs-mono text-[10px] text-zinc-600 tracking-[0.3em] uppercase mb-14">How GhostSpace Works</p>
- 
-        <div className="grid md:grid-cols-4 gap-0 border border-white/[0.06] rounded-xl overflow-hidden">
-          {["Connect Gmail","Scan Inbox","Find Heavy Emails","Clean Smarter"].map((step, i) => (
-            <div key={i} className="px-6 py-8 border-r border-white/[0.06] last:border-r-0 hover:bg-white/[0.02] transition">
-              <div className="gs-mono text-[10px] text-zinc-700 tracking-[0.2em] mb-4">0{i+1}</div>
-              <p className="gs-syne text-sm font-bold text-white/80">{step}</p>
-            </div>
-          ))}
-        </div>
-      </motion.section>
- 
-      {/* ── FEATURE 1 ── */}
-      <motion.section
-        initial={{ opacity:0, y:60 }} whileInView={{ opacity:1, y:0 }}
-        transition={{ duration:0.8 }} viewport={{ once:true }}
-        className="border-t border-white/[0.06] py-28 px-6 max-w-7xl mx-auto grid md:grid-cols-2 gap-16 items-center">
- 
-        <div>
-          <span className="gs-mono text-[10px] text-zinc-600 tracking-[0.25em] uppercase">Feature 01</span>
-          <h2 className="gs-syne text-4xl font-bold mt-4 leading-tight">
-            Unified Storage Analysis
-          </h2>
-          <p className="gs-mono text-[12px] text-zinc-500 mt-5 leading-relaxed">
-            Analyze Gmail, Drive, and Google Photos
-            from one intelligent dashboard.
-          </p>
-        </div>
- 
-        <div className="rounded-xl border border-white/[0.07] p-6 bg-white/[0.015]">
-          <StorageViz />
-        </div>
-      </motion.section>
-
-      {/* ── FEATURE 2 ── */}
-      <motion.section
-        initial={{ opacity:0, y:60 }} whileInView={{ opacity:1, y:0 }}
-        transition={{ duration:0.8 }} viewport={{ once:true }}
-        className="border-t border-white/[0.06] py-28 px-6 max-w-7xl mx-auto grid md:grid-cols-2 gap-16 items-center">
- 
-        <div className="rounded-xl border border-white/[0.07] p-6 bg-white/[0.015] order-2 md:order-1">
-          <div className="rounded-xl border border-white/[0.07] p-6 bg-white/[0.015] order-2 md:order-1">
-            <div className="space-y-4">
-
-              {[
-                {
-                  title: "VacationVideos.zip",
-                  size: "2.4 GB",
-                  type: "Drive Archive"
-                },
-                {
-                  title: "Udemy Course Attachments",
-                  size: "840 MB",
-                  type: "Promotions"
-                },
-                {
-                  title: "IMG_4829.MOV",
-                  size: "1.2 GB",
-                  type: "Google Photos"
-                },
-              ].map((item, i) => (
-                <motion.div
-                  key={i}
-                  whileHover={{ scale: 1.02 }}
-                  className="bg-white/[0.03] border border-white/[0.05]
-                  rounded-xl p-4 flex justify-between items-center"
+          <div className="relative pt-8 pb-2 select-none">
+            <svg
+              viewBox="0 0 1000 135"
+              className="w-full h-auto block"
+              role="img"
+              aria-label="GhostSpace"
+            >
+              <defs>
+                <linearGradient id="gs-line" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="rgba(99,102,241,0)" />
+                  <stop offset="50%" stopColor="rgba(129,140,248,0.5)" />
+                  <stop offset="100%" stopColor="rgba(99,102,241,0)" />
+                </linearGradient>
+                <linearGradient
+                  id="gs-wordmark-fill"
+                  x1="0%"
+                  y1="0%"
+                  x2="0%"
+                  y2="100%"
                 >
-
-                  <div>
-                    <p className="text-sm font-medium text-white">
-                      {item.title}
-                    </p>
-
-                    <p className="text-xs text-zinc-500 mt-1">
-                      {item.type}
-                    </p>
-                  </div>
-
-                  <div className="text-right">
-                    <p className="text-lg font-bold text-white">
-                      {item.size}
-                    </p>
-
-                    <p className="text-[10px] uppercase tracking-[0.2em] text-zinc-600">
-                      reclaimable
-                    </p>
-                  </div>
-
-                </motion.div>
-              ))}
-
-            </div>
-          </div>
-        </div>
- 
-        <div className="order-1 md:order-2">
-          <span className="gs-mono text-[10px] text-zinc-600 tracking-[0.25em] uppercase">Feature 02</span>
-          <h2 className="gs-syne text-4xl font-bold mt-4 leading-tight">
-            Find Your Biggest Storage Killers
-          </h2>
-          <p className="gs-mono text-[12px] text-zinc-500 mt-5 leading-relaxed">
-            Detect large emails, videos, ZIPs,
-            duplicates, and forgotten files instantly.
-          </p>
-        </div>
-      </motion.section>
-
-      {/* ── FEATURE 3 ── */}
-      <motion.section
-        initial={{ opacity:0, y:60 }} whileInView={{ opacity:1, y:0 }}
-        transition={{ duration:0.8 }} viewport={{ once:true }}
-        className="border-t border-white/[0.06] py-28 px-6 max-w-7xl mx-auto grid md:grid-cols-2 gap-16 items-center">
- 
-        <div className="rounded-xl border border-white/[0.07] p-6 bg-white/[0.015] order-2 md:order-1">
-          <div className="rounded-xl border border-white/[0.07] p-6 bg-white/[0.015] order-2 md:order-1">
-            <div className="space-y-4">
-
-              {[
-                "Delete 4 old ZIP archives to recover 3.2 GB",
-                "Clear Promotions emails older than 1 year",
-                "Remove duplicate screenshots from Drive",
-                "Empty Spam folder to recover 280 MB",
-              ].map((tip, i) => (
-                <motion.div
-                  key={i}
-                  initial={{ opacity: 0, x: -20 }}
-                  whileInView={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.1 }}
-                  className="flex items-start gap-3 border border-white/[0.05]
-                  rounded-xl p-4 bg-white/[0.02]"
+                  <stop offset="0%" stopColor="rgba(255,255,255,0.28)" />
+                  <stop offset="55%" stopColor="rgba(129,140,248,0.2)" />
+                  <stop offset="100%" stopColor="rgba(8,8,10,0.03)" />
+                </linearGradient>
+                <linearGradient
+                  id="gs-wordmark-stroke"
+                  x1="0%"
+                  y1="0%"
+                  x2="100%"
+                  y2="0%"
                 >
+                  <stop offset="0%" stopColor="rgba(255,255,255,0.06)" />
+                  <stop offset="50%" stopColor="rgba(165,180,252,0.32)" />
+                  <stop offset="100%" stopColor="rgba(255,255,255,0.06)" />
+                </linearGradient>
+              </defs>
 
-                  <div className="w-2 h-2 rounded-full bg-white mt-2" />
+              <line
+                x1="0"
+                y1="72"
+                x2="1000"
+                y2="72"
+                stroke="url(#gs-line)"
+                strokeWidth="1"
+              />
+              <ellipse
+                cx="500"
+                cy="132"
+                rx="430"
+                ry="105"
+                fill="none"
+                stroke="url(#gs-line)"
+                strokeWidth="1"
+                strokeDasharray="4 8"
+              />
+              <circle
+                cx="500"
+                cy="27"
+                r="2.5"
+                fill="rgba(165,180,252,0.7)"
+              />
 
-                  <p className="text-sm text-zinc-300 leading-relaxed">
-                    {tip}
-                  </p>
-
-                </motion.div>
-              ))}
-
-            </div>
+              <text
+                x="500"
+                y="112"
+                textAnchor="middle"
+                fill="url(#gs-wordmark-fill)"
+                stroke="url(#gs-wordmark-stroke)"
+                strokeWidth="1"
+                fontSize="82"
+                fontWeight="800"
+                letterSpacing="-1.5"
+                style={{ fontFamily: "var(--font-syne), system-ui, sans-serif" }}
+              >
+                GHOSTSPACE
+              </text>
+            </svg>
           </div>
-        </div>
- 
-        <div className="order-1 md:order-2">
-          <span className="gs-mono text-[10px] text-zinc-600 tracking-[0.25em] uppercase">Feature 03</span>
-          <h2 className="gs-syne text-4xl font-bold mt-4 leading-tight">
-            AI Cleanup Recommendations
-          </h2>
-          <p className="gs-mono text-[12px] text-zinc-500 mt-5 leading-relaxed">
-            GhostSpace prioritizes what to delete first
-            to maximize recovered storage safely.
-          </p>
-        </div>
-      </motion.section>
-
-
-      {/* ── CTA ── */}
-      <motion.section
-        initial={{ opacity:0, y:60 }} whileInView={{ opacity:1, y:0 }}
-        transition={{ duration:0.8 }} viewport={{ once:true }}
-        className="border-t border-white/[0.06] relative overflow-hidden">
- 
-        <div className="absolute inset-0 pointer-events-none"
-          style={{ background:"radial-gradient(ellipse at 50% 120%, rgba(255,255,255,0.025) 0%, transparent 70%)" }}/>
- 
-        <div className="max-w-7xl mx-auto px-6 lg:px-12 py-32 flex flex-col md:flex-row items-start md:items-end justify-between gap-10 relative">
-          <div>
-            <p className="gs-mono text-[10px] text-zinc-600 tracking-[0.3em] uppercase mb-5">Start for free</p>
-            <h2 className="gs-syne text-4xl md:text-5xl font-bold leading-tight max-w-lg">
-              Take Control of Your Google Storage
-            </h2>
-          </div>
-          <div className="flex flex-col gap-3 flex-shrink-0">
-            <Link href="/dashboard"
-              className="gs-syne px-7 py-3.5 bg-white text-black text-sm font-bold rounded-md hover:bg-zinc-200 transition">
-              Get Started
-            </Link>
-            <p className="gs-mono text-[10px] text-zinc-700 text-center tracking-[0.1em]">No data stored. No credit card.</p>
-          </div>
-        </div>
-      </motion.section>
-
-      {/* ── FOOTER ── */}
-      <footer className="border-t  py-6 px-8">
-        <div className="max-w-7xl mx-auto flex justify-center items-center">
-          <span className="gs-mono text-xl text-white">Built with Next.js + TypeScript · GhostSpace 2026</span>
         </div>
       </footer>
     </main>

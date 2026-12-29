@@ -45,6 +45,8 @@ type Props = {
   session: any;
 
   router: any;
+
+  isDemo?: boolean;
 };
 
 
@@ -71,6 +73,7 @@ export default function EmailCleanerPanel({
   emailCache,
   session,
   router,
+  isDemo = false,
 }: Props) {
 
   const isLoading =
@@ -89,7 +92,7 @@ export default function EmailCleanerPanel({
             key={tab}
             onClick={() => { setActiveTab(tab); setSelectedEmails([]); }}
             className={`gs-mono text-[11px] px-5 py-3.5 relative capitalize tracking-[0.08em] transition-colors ${
-                activeTab === tab ? "text-white" : "text-zinc-600 hover:text-zinc-400"
+                activeTab === tab ? "text-white" : "text-zinc-400 hover:text-zinc-400"
             }`}
             >
             {tab}
@@ -114,7 +117,7 @@ export default function EmailCleanerPanel({
             {deleteHistory.length > 0 && (
             <button
                 onClick={handleUndo}
-                className="gs-mono text-[10px] px-3 py-1.5 border border-white/[0.06] text-zinc-600 rounded-md hover:text-white/60 hover:border-white/15 transition"
+                className="gs-mono text-[10px] px-3 py-1.5 border border-white/[0.06] text-zinc-400 rounded-md hover:text-white/60 hover:border-white/15 transition"
             >
                 ↩ Undo
             </button>
@@ -124,10 +127,10 @@ export default function EmailCleanerPanel({
 
         {/* Section heading */}
         <div className="px-6 py-4 border-b border-white/[0.04]">
-        <p className="gs-mono text-[10px] text-zinc-600">
+        <p className="gs-mono text-[10px] text-zinc-400">
             {activeTab === "large" ? "Large Emails You Can Clean" :
             activeTab === "promotions" ? "Promotions You Can Delete" : "Spam Emails"}
-            <span className="ml-3 text-zinc-700">({currentEmails.length})</span>
+            <span className="ml-3 text-zinc-400">({currentEmails.length})</span>
         </p>
         </div>
 
@@ -154,7 +157,7 @@ export default function EmailCleanerPanel({
             <motion.div
             initial={{ opacity:0 }}
             animate={{ opacity:1 }}
-            className="text-center py-16 gs-mono text-[11px] text-zinc-700"
+            className="text-center py-16 gs-mono text-[11px] text-zinc-400"
             >
             No emails in this category.
             </motion.div>
@@ -192,10 +195,10 @@ export default function EmailCleanerPanel({
                     <p className="gs-syne text-sm font-bold text-white/85 truncate">
                         {email.subject}
                     </p>
-                    <p className="gs-mono text-[11px] text-zinc-600 mt-0.5">
+                    <p className="gs-mono text-[11px] text-zinc-400 mt-0.5">
                         {email.from}
                     </p>
-                    <p className="gs-mono text-[10px] text-zinc-700 mt-0.5">
+                    <p className="gs-mono text-[10px] text-zinc-400 mt-0.5">
                         {email.date}
                     </p>
                     </div>
@@ -214,7 +217,9 @@ export default function EmailCleanerPanel({
                         sessionStorage.setItem("email-preview", JSON.stringify(cached));
                         }
                         setOpeningId(email.id);
-                        router.push(`/email?id=${email.id}`);
+                        router.push(
+                          `/email?id=${encodeURIComponent(email.id)}${isDemo ? "&demo=true" : ""}`
+                        );
                     }}
                     className="gs-mono text-[10px] border border-white/10 px-3 py-1.5 rounded-md"
                     >
@@ -232,7 +237,7 @@ export default function EmailCleanerPanel({
                 ← Prev
                 </button>
 
-                <span className="gs-mono text-[10px] text-zinc-600">
+                <span className="gs-mono text-[10px] text-zinc-400">
                 Page {page}
                 </span>
 

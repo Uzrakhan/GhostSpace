@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { motion } from "framer-motion";
 import { useState } from "react";
@@ -394,6 +395,27 @@ export default function SignInPage() {
                   </>
                 )}
               </motion.button>
+
+              <Link
+                href="/dashboard?demo=true"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: "100%",
+                  marginTop: "0.55rem",
+                  height: 38,
+                  borderRadius: 12,
+                  border: "1px solid rgba(255,255,255,0.12)",
+                  background: "rgba(255,255,255,0.02)",
+                  color: "#d4d4d8",
+                  fontSize: "0.75rem",
+                  textDecoration: "none",
+                  fontFamily: "'DM Mono', monospace",
+                }}
+              >
+                Explore Interactive Demo (No Sign-in) →
+              </Link>
 
               <p
                 style={{

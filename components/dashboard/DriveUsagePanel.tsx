@@ -28,7 +28,7 @@ export default function DriveUsagePanel({
                     animate={{ width: driveSize > 0 ? `${Math.min(100,(driveSize/(15*1024*1024*1024))*100)}%` : "0%" }}
                     transition={{ delay:0.5, duration:1.2, ease:[0.16,1,0.3,1] }}/>
             </div>
-            <span className="gs-mono text-[10px] text-zinc-700">
+            <span className="gs-mono text-[10px] text-zinc-400">
                 of 15GB
             </span>
         </div>

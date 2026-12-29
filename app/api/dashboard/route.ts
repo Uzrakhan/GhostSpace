@@ -1,308 +1,246 @@
-import { redis } from "@/lib/redis";
+import { NextResponse, type NextRequest } from "next/server";
+import { requireGoogleAuth } from "@/lib/auth";
+import { getCached, setCached } from "@/lib/cache";
+import type {
+  CleanupCategory,
+  DriveAnalytics,
+  DriveFileItem,
+  DuplicateGroup,
+} from "@/lib/types";
 
-async function getDriveData(accessToken: string) {
-    let allFiles: any[] = [];
-    let pageToken: string | undefined;
+const DRIVE_CACHE_SCOPE = "drive-analytics";
+const DRIVE_CACHE_TTL = 60 * 15; // 15 minutes
+const MAX_DRIVE_PAGES = 20; // Cap at 20,000 files to protect serverless timeouts
 
-    do {
-        const params = new URLSearchParams({
-            pageSize: "1000",
-            q: "trashed = false",
-            fields: "nextPageToken,files(id,name,size,mimeType,createdTime,webViewLink)",
-        });
-
-        if (pageToken) {
-            params.set("pageToken", pageToken);
-        }
-
-        const res = await fetch(
-            `https://www.googleapis.com/drive/v3/files?${params.toString()}`,
-            {
-                headers: {
-                    Authorization: `Bearer ${accessToken}`,
-                },
-            }
-        );
-
-        if (!res.ok) {
-            const error = await res.text();
-            console.error("Drive API error:", error);
-            throw new Error("Failed to fetch Google Drive files");
-        }
-
-        const data = await res.json();
-
-        allFiles.push(...(data.files || []));
-        pageToken = data.nextPageToken;
-
-    } while (pageToken);
-
-    console.log("Drive files fetched:", allFiles.length);
-
-    return allFiles;
+interface RawDriveFile {
+  id: string;
+  name?: string;
+  size?: string;
+  mimeType?: string;
+  createdTime?: string;
+  modifiedTime?: string;
+  webViewLink?: string;
+  md5Checksum?: string;
 }
 
-function analyzeDrive(files: any[]) {
+async function getDriveData(accessToken: string): Promise<DriveFileItem[]> {
+  const allFiles: DriveFileItem[] = [];
+  let pageToken: string | undefined;
+  let pages = 0;
 
-    const sortedFiles = [...files]
-        .filter((file: any) => file.size)
-        .sort(
-            (a: any, b: any) =>
-                Number(b.size) - Number(a.size)
+  do {
+    const params = new URLSearchParams({
+      pageSize: "1000",
+      q: "trashed = false and 'me' in owners",
+      fields:
+        "nextPageToken,files(id,name,size,mimeType,createdTime,modifiedTime,webViewLink,md5Checksum)",
+    });
+
+    if (pageToken) {
+      params.set("pageToken", pageToken);
+    }
+
+    const res = await fetch(
+      `https://www.googleapis.com/drive/v3/files?${params.toString()}`,
+      {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+        cache: "no-store",
+      }
     );
 
-    //largest files
-    const largestDriveFiles = sortedFiles.slice(0, 10);
+    if (!res.ok) {
+      const errorText = await res.text();
+      console.error("[drive] API error:", res.status, errorText);
+      throw new Error(`Google Drive API returned ${res.status}`);
+    }
 
-    //cleanup candidates
-    const cleanupCandidates = sortedFiles.filter((file: any) => {
+    const data = (await res.json()) as {
+      files?: RawDriveFile[];
+      nextPageToken?: string;
+    };
 
-        const sizeMB = Number(file.size) / (1024 * 1024);
+    for (const f of data.files ?? []) {
+      const parsedSize = Number(f.size ?? 0);
+      if (!f.id || !Number.isFinite(parsedSize) || parsedSize <= 0) continue;
 
-        const mime = file.mimeType || "";
+      allFiles.push({
+        id: f.id,
+        name: f.name ?? "Untitled file",
+        size: parsedSize,
+        mimeType: f.mimeType ?? "application/octet-stream",
+        createdTime: f.createdTime ?? "",
+        modifiedTime: f.modifiedTime,
+        webViewLink: f.webViewLink,
+        md5Checksum: f.md5Checksum,
+      });
+    }
 
-        const createdYear = new Date(file.createdTime).getFullYear();
+    pageToken = data.nextPageToken;
+    pages += 1;
+  } while (pageToken && pages < MAX_DRIVE_PAGES);
 
-        return (
-            sizeMB > 100 ||
-            mime.includes("video") ||
-            mime.includes("zip") ||
-            mime.includes("rar") ||
-            createdYear < 2024
-        )
+  return allFiles;
+}
+
+function analyzeDrive(files: DriveFileItem[]): DriveAnalytics {
+  const sortedFiles = [...files].sort((a, b) => b.size - a.size);
+  const largestDriveFiles = sortedFiles.slice(0, 10);
+
+  const twoYearsAgoMs = Date.now() - 1000 * 60 * 60 * 24 * 365 * 2;
+
+  const cleanupCandidates = sortedFiles
+    .filter((file) => {
+      const sizeMB = file.size / (1024 * 1024);
+      const mime = file.mimeType.toLowerCase();
+      const timestamp = new Date(
+        file.modifiedTime || file.createdTime || 0
+      ).getTime();
+
+      return (
+        sizeMB > 100 ||
+        mime.includes("video") ||
+        mime.includes("zip") ||
+        mime.includes("rar") ||
+        (timestamp > 0 && timestamp < twoYearsAgoMs)
+      );
     })
     .slice(0, 12);
 
-    //categories
-    const buildCategory = (
-        title: string,
-        icon: string,
-        files: any[]
-    ) => ({
-        title,
-        icon,
-        files,
+  const buildCategory = (
+    title: string,
+    icon: string,
+    catFiles: DriveFileItem[]
+  ): CleanupCategory => ({
+    title,
+    icon,
+    files: catFiles,
+    totalSize: catFiles.reduce((acc, file) => acc + file.size, 0),
+  });
 
-        totalSize: files.reduce(
-            (acc: number, file: any) => 
-                acc + Number(file.size || 0),
-            0
-        )
-    });
+  const cleanupCategories: CleanupCategory[] = [
+    buildCategory(
+      "Large Videos",
+      "🎥",
+      sortedFiles.filter((file) => file.mimeType.includes("video"))
+    ),
+    buildCategory(
+      "Archives",
+      "🗜️",
+      sortedFiles.filter(
+        (file) =>
+          file.mimeType.includes("zip") ||
+          file.mimeType.includes("rar") ||
+          file.mimeType.includes("tar") ||
+          file.mimeType.includes("7z")
+      )
+    ),
+    buildCategory(
+      "PDF Documents",
+      "📄",
+      sortedFiles.filter((file) => file.mimeType.includes("pdf"))
+    ),
+    buildCategory(
+      "Old Files (2y+)",
+      "🕒",
+      sortedFiles.filter((file) => {
+        const ts = new Date(
+          file.modifiedTime || file.createdTime || 0
+        ).getTime();
+        return ts > 0 && ts < twoYearsAgoMs;
+      })
+    ),
+  ];
 
-    const categories = [
-        buildCategory(
-            "Large Videos",
-            "🎥",
-            sortedFiles.filter(
-                (file: any) =>
-                file.mimeType?.includes("video")
-            )
-        ),
+  // Duplicate detection: prefer exact MD5 content hash, fallback to name+size
+  const duplicateMap = new Map<
+    string,
+    { matchType: "md5" | "name-size"; files: DriveFileItem[] }
+  >();
 
-        buildCategory(
-            "Archives",
-            "🗜️",
-            sortedFiles.filter(
-                (file: any) =>
-                file.mimeType?.includes("zip") ||
-                file.mimeType?.includes("rar")
-            )
-        ),
+  for (const file of sortedFiles) {
+    if (!file.size) continue;
 
-        buildCategory(
-            "PDF Documents",
-            "📄",
-            sortedFiles.filter(
-                    (file: any) =>
-                    file.mimeType?.includes("pdf")
-            )
-        ),
+    const hasMd5 = Boolean(file.md5Checksum);
+    const key = hasMd5
+      ? `md5:${file.md5Checksum}`
+      : `ns:${file.name.toLowerCase()}::${file.size}`;
 
-        buildCategory(
-            "Old Files",
-            "🕒",
-            sortedFiles.filter((file: any) => {
-
-                const year =
-                new Date(file.createdTime)
-                    .getFullYear();
-
-                return year < 2024;
-
-            })
-        ),
-    ]
-
-    //duplicates
-    const duplicateMap: Record<string, any[]> = {};
-
-    sortedFiles.forEach((file : any) => {
-        if(!file.name || !file.size) return;
-
-        const key = `${file.name} - ${file.size}`;
-
-        if (!duplicateMap[key]) {
-            duplicateMap[key] = [];
-        }
-
-        duplicateMap[key].push(file)
-    });
-
-    const duplicateFiles = Object.values(duplicateMap)
-        .filter((group: any) => group.length > 1)
-        .map((group: any) => {
-
-            const file = group[0];
-
-            return {
-                name: file.name,
-                size: Number(file.size),
-                mimeType: file.mimeType,
-                count: group.length,
-
-                wastedSpace: 
-                    Number(file.size) * 
-                    (group.length - 1),
-                
-                    files: group
-            };
-        })
-        .sort(
-            (a: any, b: any) => 
-                b.wastedSpace - a.wastedSpace
-        ).slice(0, 10);
-
-        //total drive size
-        const driveSize = sortedFiles.reduce(
-            (sum: number, file: any) =>
-                sum + Number(file.size),
-            0
-        );
-
-        return {
-            driveFiles: sortedFiles,
-            largestDriveFiles,
-            cleanupCandidates,
-            cleanupCategories: categories,
-            duplicateFiles,
-            driveSize
-        }
-}
-
-
-async function getPhotosData(
-  accessToken: string
-) {
-
-  const res = await fetch(
-    "https://photoslibrary.googleapis.com/v1/mediaItems?pageSize=100",
-    {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
+    const existing = duplicateMap.get(key);
+    if (existing) {
+      existing.files.push(file);
+    } else {
+      duplicateMap.set(key, {
+        matchType: hasMd5 ? "md5" : "name-size",
+        files: [file],
+      });
     }
-  );
+  }
 
-  console.log("Photos status:", res.status);
+  const duplicateFiles: DuplicateGroup[] = Array.from(duplicateMap.values())
+    .filter((entry) => entry.files.length > 1)
+    .map((entry) => {
+      const primary = entry.files[0];
+      return {
+        name: primary.name,
+        size: primary.size,
+        mimeType: primary.mimeType,
+        count: entry.files.length,
+        wastedSpace: primary.size * (entry.files.length - 1),
+        matchType: entry.matchType,
+        files: entry.files,
+      };
+    })
+    .sort((a, b) => b.wastedSpace - a.wastedSpace)
+    .slice(0, 15);
 
-  const data = await res.json();
-  console.log("Photos error:", data.error);
-
-  return data.mediaItems || [];
-
-}
-
-
-function analyzePhotos(
-  items: any[]
-) {
-
-  const videos = items.filter(
-    (item: any) =>
-      item.mimeType?.includes("video")
-  );
-
-  const images = items.filter(
-    (item: any) =>
-      item.mimeType?.includes("image")
-  );
+  const driveSize = sortedFiles.reduce((sum, file) => sum + file.size, 0);
 
   return {
-
-    totalPhotos: images.length,
-
-    totalVideos: videos.length,
-
-    largeVideos: videos.slice(0, 10),
-
+    driveFiles: sortedFiles,
+    largestDriveFiles,
+    cleanupCandidates,
+    cleanupCategories,
+    duplicateFiles,
+    driveSize,
   };
-
 }
 
-export async function GET(req: Request) {
-    const accessToken = req.headers.get("authorization");
-    
-    if(!accessToken) {
-        return Response.json({
-            error: "No access token"
-        })
-    }
+export async function GET(req: NextRequest) {
+  const authResult = await requireGoogleAuth(req);
+  if (!authResult.ok) return authResult.response;
 
-    try {
-        const cacheKey = `ghostspace-dashboard-v2`;
+  const { accessToken, userId } = authResult.auth;
+  const forceRefresh = req.nextUrl.searchParams.get("refresh") === "true";
 
-        /*
-        const cached = await redis.get(cacheKey);
-
-        if (cached) {
-            return Response.json({
-                success: true,
-                source: "redis",
-                ...cached
-            });
-        }
-        */
-
-        const files = await getDriveData(accessToken);
-        const photos = await getPhotosData(accessToken)
-        console.log("Photos count:", photos.length);
-
-        const analytics = analyzeDrive(files);
-
-        const photoAnalytics = analyzePhotos(photos)
-
-        try {
-            await redis.set(
-                cacheKey,
-                {
-                    ...analytics,
-                    photos,
-                    photoAnalytics
-                },
-                {
-                    ex: 60 * 15
-                }
-            );
-        } catch (error) {
-            console.error("Redis error:", error);
-        }
-        
-
-        return Response.json({
-            success: true,
-            source: "fresh",
-            ...analytics,
-            photos,
-            photoAnalytics: photoAnalytics
-        })
-    } catch(error: any) {
-        console.error("Dashboard Error:", error);
-
-        return Response.json({
-            error: "Failed to fetch dashboard data",
-            message: error?.message,
-            stack: error?.stack,
+  try {
+    if (!forceRefresh) {
+      const cached = await getCached<DriveAnalytics>(userId, DRIVE_CACHE_SCOPE);
+      if (cached) {
+        return NextResponse.json({
+          success: true,
+          source: "redis",
+          ...cached,
         });
+      }
     }
+
+    const files = await getDriveData(accessToken);
+    const analytics = analyzeDrive(files);
+
+    await setCached(userId, DRIVE_CACHE_SCOPE, analytics, DRIVE_CACHE_TTL);
+
+    return NextResponse.json({
+      success: true,
+      source: "fresh",
+      ...analytics,
+    });
+  } catch (error) {
+    console.error("[api/dashboard] Error:", error);
+    return NextResponse.json(
+      { error: "Failed to scan Google Drive files" },
+      { status: 500 }
+    );
+  }
 }

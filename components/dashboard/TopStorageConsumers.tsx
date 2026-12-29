@@ -14,12 +14,12 @@ export default function TopStorageConsumers({
             <p className="gs-mono text-[10px] text-zinc-600 tracking-[0.2em] uppercase">
                 Largest Email Attachments
             </p>
-            <span className="gs-mono text-[10px] text-zinc-700">Top 10</span>
+            <span className="gs-mono text-[10px] text-zinc-400">Top 10</span>
         </div>
         <div className="space-y-1">
         {sortedEmails.slice(0, 10).map((email, i) => (
             <div key={email.id} className="flex items-center gap-4 py-3 border-b border-white/[0.04] last:border-0">
-            <span className="gs-mono text-[10px] text-zinc-700 w-5 flex-shrink-0 tabular-nums">
+            <span className="gs-mono text-[10px] text-zinc-400 w-5 flex-shrink-0 tabular-nums">
                 {String(i+1).padStart(2,"0")}
             </span>
             <div className="flex-1 min-w-0">
