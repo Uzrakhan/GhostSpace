@@ -9,27 +9,20 @@ import Link from "next/link";
 import { useEmailData } from "@/hooks/useEmailData";
 import { useDriveData } from "@/hooks/useDriveData";
 import { useStorageQuota } from "@/hooks/useStorageQuota";
-import { formatSize, getFileIcon, getCleanupReason } from "@/lib/formatters";
+import { formatSize, getFileIcon } from "@/lib/formatters";
+import GhostLogo from "@/components/GhostLogo";
+import type { AICleanupItem, SessionActionLog } from "@/lib/types";
 
-import StorageOverview from "@/components/dashboard/StorageOverview";
-import RecoveryPanel from "@/components/dashboard/RecoveryPanel";
 import GhostSkeleton from "@/components/dashboard/GhostSkeleton";
-import StatsGrid from "@/components/dashboard/StatsGrid";
-import StorageBreakdown from "@/components/dashboard/StorageBreakdown";
-import LargestFilesPanel from "@/components/dashboard/LargestFilePanel";
-import CleanupCandidates from "@/components/dashboard/CleanupCandidates";
-import DuplicateStorage from "@/components/dashboard/DuplicateStorage";
-import EmailCleanerPanel from "@/components/dashboard/EmailCleanerPanel";
-import VideosPanel from "@/components/dashboard/VideosPanel";
-import TopStorageConsumers from "@/components/dashboard/TopStorageConsumers";
-import DriveUsagePanel from "@/components/dashboard/DriveUsagePanel";
-import SenderAnalysis, {
-  extractSenderRows,
-} from "@/components/dashboard/SenderAnalysis";
 import StorageGoalTracker from "@/components/dashboard/StorageGoalTracker";
-import DriveBulkDelete from "@/components/dashboard/DriveBulkDelete";
-import PhotosCleanupGuide from "@/components/dashboard/PhotosCleanupGuide";
 import AIStorageAdvisor from "@/components/dashboard/AIStorageAdvisor";
+import DuplicateStorage from "@/components/dashboard/DuplicateStorage";
+import DriveBulkDelete from "@/components/dashboard/DriveBulkDelete";
+import SenderAnalysis from "@/components/dashboard/SenderAnalysis";
+import EmailCleanerPanel from "@/components/dashboard/EmailCleanerPanel";
+import PhotosCleanupGuide from "@/components/dashboard/PhotosCleanupGuide";
+
+type WorkspaceTab = "overview" | "drive" | "gmail" | "photos";
 
 function Toast({ message }: { message: string }) {
   return (
@@ -37,65 +30,10 @@ function Toast({ message }: { message: string }) {
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 16 }}
-      className="fixed bottom-8 left-1/2 -translate-x-1/2 z-50 gs-mono text-[11px] px-5 py-3 rounded-md border border-white/15 bg-black text-white shadow-2xl whitespace-nowrap"
+      className="fixed bottom-8 left-1/2 -translate-x-1/2 z-50 gs-mono text-xs px-5 py-3 rounded-full border border-indigo-400/35 bg-[#10101a] text-white shadow-2xl whitespace-nowrap"
     >
       {message}
     </motion.div>
-  );
-}
-
-function Scanlines() {
-  return (
-    <div
-      className="pointer-events-none fixed inset-0 z-50 opacity-[0.018]"
-      style={{
-        backgroundImage:
-          "repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(255,255,255,0.1) 3px, rgba(255,255,255,0.1) 4px)",
-      }}
-    />
-  );
-}
-
-function GridBg() {
-  return (
-    <div className="fixed inset-0 pointer-events-none z-0">
-      <svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <pattern
-            id="dbgrid"
-            width="70"
-            height="70"
-            patternUnits="userSpaceOnUse"
-          >
-            <path
-              d="M 70 0 L 0 0 0 70"
-              fill="none"
-              stroke="rgba(255,255,255,0.022)"
-              strokeWidth="1"
-              strokeDasharray="3 8"
-            />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#dbgrid)" />
-      </svg>
-    </div>
-  );
-}
-
-function ChartSkeleton() {
-  return (
-    <div className="border border-white/[0.07] rounded-xl p-6 bg-white/[0.015]">
-      <GhostSkeleton className="h-3 w-32 mb-6" />
-      <div className="flex items-end gap-3 h-[220px]">
-        {[...Array(7)].map((_, i) => (
-          <GhostSkeleton
-            key={i}
-            className="flex-1 rounded-t-md"
-            style={{ height: `${60 + i * 15}px` }}
-          />
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -106,14 +44,30 @@ function DashboardContent() {
   const isDemo = searchParams.get("demo") === "true";
 
   const hasFetched = useRef(false);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("overview");
   const [toast, setToast] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [freedBytes, setFreedBytes] = useState(0);
+  const [sessionLogs, setSessionLogs] = useState<SessionActionLog[]>([]);
 
   const showToast = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 2400);
+    setTimeout(() => setToast(null), 2600);
+  };
+
+  const appendLog = (entry: Omit<SessionActionLog, "id" | "timestamp">) => {
+    setSessionLogs((prev) => [
+      {
+        ...entry,
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        timestamp: new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      },
+      ...prev.slice(0, 9),
+    ]);
   };
 
   const email = useEmailData(isDemo);
@@ -124,6 +78,7 @@ function DashboardContent() {
     setRefreshing(true);
     if (isDemo) {
       setFreedBytes(0);
+      setSessionLogs([]);
     }
     await Promise.all([
       email.fetchAll(forceRefresh),
@@ -157,20 +112,6 @@ function DashboardContent() {
     fetchAll(false);
   }, [isDemo, status, session?.error]);
 
-  const topSenders = useMemo(
-    () =>
-      extractSenderRows(
-        email.heavyEmails,
-        email.promotionsEmails,
-        email.spamEmails
-      ).map((row) => ({
-        domain: row.domain,
-        count: row.count,
-        totalSize: row.totalSize,
-      })),
-    [email.heavyEmails, email.promotionsEmails, email.spamEmails]
-  );
-
   const duplicateWasteBytes = useMemo(
     () =>
       drive.duplicateFiles.reduce(
@@ -180,66 +121,81 @@ function DashboardContent() {
     [drive.duplicateFiles]
   );
 
-  const pieData = [
-    { name: "Inbox", value: email.stats.inbox },
-    { name: "Promotions", value: email.stats.promotions },
-    { name: "Social", value: email.stats.social },
-    { name: "Spam", value: email.stats.spam },
-  ];
+  const currentUsed = Math.max(0, storage.derived.totalUsed - freedBytes);
+  const totalLimit = storage.derived.totalLimit;
+  const currentPct =
+    totalLimit > 0 ? Math.min(100, Math.round((currentUsed / totalLimit) * 100)) : 0;
 
-  const COLORS = [
-    "#ffffff",
-    "rgba(255,255,255,0.72)",
-    "rgba(255,255,255,0.45)",
-    "rgba(255,255,255,0.2)",
-  ];
+  const totalRecoverable =
+    duplicateWasteBytes +
+    email.totalSize +
+    email.promotionsSize +
+    email.spamSize;
 
-  const recoveryInsights = [
-    {
-      title: "Large Attachments",
-      size: email.totalSize,
-      description: "Emails with heavy attachments",
-    },
-    {
-      title: "Drive Files",
-      size: drive.driveSize,
-      description: "Owned Google Drive files",
-    },
-    {
-      title: "Spam Cleanup",
-      size: email.spamSize,
-      description: "Sampled spam storage",
-    },
-    {
-      title: "Promotions",
-      size: email.promotionsSize,
-      description: "Sampled promotional emails",
-    },
-  ].sort((a, b) => b.size - a.size);
-
-  const usefulLabels = email.labels.filter((l) =>
-    [
-      "INBOX",
-      "SENT",
-      "TRASH",
-      "SPAM",
-      "DRAFT",
-      "CATEGORY_PROMOTIONS",
-      "CATEGORY_SOCIAL",
-      "CATEGORY_UPDATES",
-    ].includes(l.id)
+  // Real byte-based service distribution (replaces misleading email-count pie chart)
+  const gmailSampledBytes =
+    email.totalSize + email.promotionsSize + email.spamSize;
+  const driveBytes = Math.max(0, drive.driveSize);
+  const photosBytes = Math.max(
+    0,
+    currentUsed - driveBytes - gmailSampledBytes
   );
+  const serviceTotal = Math.max(1, driveBytes + photosBytes + gmailSampledBytes);
+  const driveSharePct = Math.round((driveBytes / serviceTotal) * 100);
+  const photosSharePct = Math.round((photosBytes / serviceTotal) * 100);
+  const gmailSharePct = Math.max(0, 100 - driveSharePct - photosSharePct);
 
-  const loadingCharts = email.loadingLarge || drive.loading;
+  const handleExecuteAiPlan = async (
+    items: AICleanupItem[],
+    planTitle: string
+  ): Promise<{ freed: number; count: number }> => {
+    const driveIds = items
+      .filter((i) => i.kind === "drive")
+      .map((i) => i.id);
+    const gmailIds = items
+      .filter((i) => i.kind === "gmail")
+      .map((i) => i.id);
+
+    const [driveRes, gmailRes] = await Promise.all([
+      driveIds.length > 0
+        ? drive.deleteFiles(driveIds)
+        : Promise.resolve({ freed: 0, deleted: [] as string[] }),
+      gmailIds.length > 0
+        ? email.trashEmailsByIds(gmailIds, () => {}, {
+            skipConfirm: true,
+            source: "mixed",
+          })
+        : Promise.resolve({ freed: 0, trashedIds: [] as string[] }),
+    ]);
+
+    const totalFreed = driveRes.freed + gmailRes.freed;
+    const totalCount = driveRes.deleted.length + gmailRes.trashedIds.length;
+
+    if (totalFreed > 0) {
+      setFreedBytes((prev) => prev + totalFreed);
+    }
+
+    if (totalCount > 0) {
+      appendLog({
+        label: `AI Plan: ${planTitle}`,
+        freedBytes: totalFreed,
+        driveIds: driveRes.deleted,
+        gmailIds: gmailRes.trashedIds,
+      });
+      showToast(
+        `AI Plan executed · ${totalCount} items trashed (${formatSize(totalFreed)})`
+      );
+    }
+
+    return { freed: totalFreed, count: totalCount };
+  };
+
   const sessionExpired = !isDemo && session?.error === "RefreshAccessTokenError";
 
   if (!isDemo && (status === "loading" || status === "unauthenticated")) {
     return (
-      <main
-        className="min-h-screen text-white flex items-center justify-center"
-        style={{ backgroundColor: "#080808" }}
-      >
-        <p className="gs-mono text-xs text-zinc-500 tracking-[0.25em] uppercase">
+      <main className="min-h-screen bg-[#08080a] text-white flex items-center justify-center">
+        <p className="gs-mono text-xs text-zinc-400 tracking-[0.25em] uppercase">
           {status === "loading"
             ? "Verifying session..."
             : "Redirecting to sign in..."}
@@ -248,444 +204,560 @@ function DashboardContent() {
     );
   }
 
-  return (
-    <main
-      className="relative min-h-screen text-white"
-      style={{ backgroundColor: "#080808" }}
-    >
-      <style jsx global>{`
-        @import url("https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@700;800&display=swap");
-        .gs-syne {
-          font-family: "Syne", sans-serif;
-        }
-        .gs-mono {
-          font-family: "DM Mono", monospace;
-        }
-        ::-webkit-scrollbar {
-          width: 3px;
-        }
-        ::-webkit-scrollbar-track {
-          background: #111;
-        }
-        ::-webkit-scrollbar-thumb {
-          background: #2a2a2a;
-          border-radius: 2px;
-        }
-      `}</style>
+  const tabs: Array<{ id: WorkspaceTab; label: string; count?: number }> = [
+    { id: "overview", label: "Overview" },
+    {
+      id: "drive",
+      label: "Drive & Dupes",
+      count: drive.duplicateFiles.length || undefined,
+    },
+    {
+      id: "gmail",
+      label: "Gmail & Senders",
+      count: email.heavyEmails.length || undefined,
+    },
+    { id: "photos", label: "Photos Guide" },
+  ];
 
-      <Scanlines />
-      <GridBg />
+  return (
+    <main className="relative min-h-screen bg-[#08080a] text-zinc-100">
+      {/* Subtle top ambient indigo glow */}
+      <div
+        className="pointer-events-none fixed top-0 left-1/2 -translate-x-1/2 w-[900px] h-[340px] z-0"
+        style={{
+          background:
+            "radial-gradient(ellipse at top, rgba(99, 102, 241, 0.11) 0%, transparent 70%)",
+        }}
+      />
+
       <AnimatePresence>{toast && <Toast message={toast} />}</AnimatePresence>
 
-      <div
-        className="sticky top-0 z-30 border-b border-white/10 h-12 flex items-center px-6 lg:px-8"
+      {/* ── TOP APP HEADER ── */}
+      <header
+        className="sticky top-0 z-30 border-b border-white/[0.08]"
         style={{
           backdropFilter: "blur(20px)",
-          backgroundColor: "rgba(8,8,10,0.92)",
+          backgroundColor: "rgba(8, 8, 10, 0.9)",
         }}
       >
-        <button
-          onClick={() => router.push("/")}
-          className="gs-mono text-xs text-zinc-300 hover:text-white transition"
-        >
-          ← GhostSpace
-        </button>
-        <div className="flex-1" />
-        <span className="gs-mono text-[11px] text-zinc-300 tracking-[0.25em] uppercase">
-          Dashboard
-        </span>
-        <div className="flex-1 text-right">
-          {isDemo ? (
-            <span className="gs-mono text-[10px] px-2.5 py-0.5 rounded border border-white/25 bg-white/10 text-white">
-              ● DEMO SANDBOX
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <Link
+            href="/"
+            className="flex items-center gap-2.5 text-white hover:opacity-90 transition flex-shrink-0"
+          >
+            <GhostLogo size={26} />
+            <span className="gs-syne text-sm font-bold tracking-tight">
+              GhostSpace
             </span>
-          ) : (
-            drive.cacheSource && (
-              <span className="gs-mono text-[11px] text-zinc-300">
-                {drive.cacheSource === "redis" ? "⚡ cached" : "● live"}
-              </span>
-            )
-          )}
-        </div>
-      </div>
+          </Link>
 
-      <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 py-10">
+          {/* Desktop 4-Tab Workspace Switcher */}
+          <nav className="hidden md:flex items-center gap-1 p-1 rounded-full bg-[#111117] border border-white/10">
+            {tabs.map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative text-xs px-4 py-1.5 rounded-full font-medium transition flex items-center gap-1.5 ${
+                    isActive ? "text-white" : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="dash-workspace-tab"
+                      transition={{
+                        type: "spring",
+                        stiffness: 360,
+                        damping: 30,
+                      }}
+                      className="absolute inset-0 rounded-full bg-indigo-500"
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
+                  {tab.count !== undefined && (
+                    <span
+                      className={`relative z-10 gs-mono text-[10px] px-1.5 py-0.2 rounded-full ${
+                        isActive
+                          ? "bg-white/20 text-white"
+                          : "bg-white/10 text-zinc-300"
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Right Controls */}
+          <div className="flex items-center gap-2.5 flex-shrink-0">
+            {isDemo ? (
+              <span className="gs-mono text-[10px] px-2.5 py-1 rounded-full border border-indigo-400/35 bg-indigo-500/15 text-indigo-200 hidden sm:inline">
+                ● DEMO
+              </span>
+            ) : (
+              drive.cacheSource && (
+                <span className="gs-mono text-[10px] text-zinc-400 hidden sm:inline">
+                  {drive.cacheSource === "redis" ? "⚡ cached" : "● live"}
+                </span>
+              )
+            )}
+
+            <button
+              onClick={() => fetchAll(true)}
+              disabled={refreshing}
+              className="gs-mono text-[11px] px-3.5 py-1.5 border border-white/15 bg-white/[0.03] rounded-full text-zinc-200 hover:border-indigo-400/50 hover:text-white transition disabled:opacity-40"
+            >
+              {refreshing ? "Scanning…" : isDemo ? "↺ Reset" : "↻ Refresh"}
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile 4-Tab Bar */}
+        <div className="md:hidden px-4 pb-3">
+          <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#111117] border border-white/10">
+            {tabs.map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`text-[11px] py-2 px-1 rounded-xl font-medium truncate transition ${
+                    isActive
+                      ? "bg-indigo-500 text-white"
+                      : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  {tab.label.split(" ")[0]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </header>
+
+      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+        {/* Demo Mode Compact Strip */}
         {isDemo && (
-          <div className="mb-8 border border-white/15 bg-white/[0.04] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="gs-mono text-[11px] text-white uppercase tracking-[0.2em]">
-                Interactive Demo Mode · Simulated Google Account
-              </p>
-              <p className="gs-mono text-[11px] text-zinc-300 mt-1">
-                Every action works live — try bulk-trashing Drive files, nuking
-                promos, clicking Undo, inspecting an email, or asking GhostSpace
-                AI.
-              </p>
-            </div>
-            <div className="flex items-center gap-2.5 flex-shrink-0">
-              <button
-                onClick={() => fetchAll(true)}
-                className="gs-mono text-[11px] px-3.5 py-2 border border-white/15 text-zinc-300 rounded-md hover:border-white/30 hover:text-white transition"
-              >
-                ↺ Reset Demo
-              </button>
-              <Link
-                href="/signin"
-                className="gs-mono text-[11px] px-4 py-2 bg-white text-black rounded-md font-medium hover:bg-zinc-200 transition"
-              >
-                Connect Real Account →
-              </Link>
-            </div>
+          <div className="rounded-2xl border border-indigo-400/25 bg-indigo-500/[0.07] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <p className="gs-mono text-xs text-indigo-100">
+              <span className="text-indigo-300 font-semibold">Demo Sandbox</span>{" "}
+              · All cleanup, undo, and AI actions run live on simulated data.
+            </p>
+            <Link
+              href="/signin"
+              className="gs-mono text-[11px] px-4 py-1.5 bg-white text-black rounded-full font-semibold hover:bg-zinc-200 transition flex-shrink-0"
+            >
+              Connect Real Account →
+            </Link>
           </div>
         )}
 
+        {/* Session Expired Alert */}
         {sessionExpired && (
-          <div className="mb-8 border border-amber-500/30 bg-amber-500/10 rounded-xl p-5 flex items-center justify-between gap-4">
+          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="gs-mono text-xs text-amber-400 font-medium">
+              <p className="gs-mono text-xs text-amber-300 font-medium">
                 Google session expired
               </p>
-              <p className="gs-mono text-[11px] text-zinc-400 mt-1">
-                Reconnect your Google account to refresh Gmail and Drive data.
+              <p className="gs-mono text-[11px] text-zinc-300 mt-1">
+                Reconnect your Google account to continue scanning Drive and
+                Gmail.
               </p>
             </div>
             <button
               onClick={() => signIn("google", { callbackUrl: "/dashboard" })}
-              className="gs-mono text-[11px] px-4 py-2 bg-white text-black rounded-md font-medium hover:bg-zinc-200 transition flex-shrink-0"
+              className="gs-mono text-xs px-4 py-2 bg-white text-black rounded-full font-semibold hover:bg-zinc-200 transition"
             >
               Reconnect Google
             </button>
           </div>
         )}
 
+        {/* API Error Banner */}
         {(email.error || drive.error || storage.error) && !sessionExpired && (
-          <div className="mb-8 border border-red-500/25 bg-red-500/5 rounded-xl p-4 flex items-center justify-between gap-4">
-            <p className="gs-mono text-[11px] text-red-400">
+          <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 flex items-center justify-between gap-4">
+            <p className="gs-mono text-xs text-red-300">
               {drive.error || email.error || storage.error}
             </p>
             <button
               onClick={() => fetchAll(true)}
-              className="gs-mono text-[10px] px-3 py-1.5 border border-red-500/30 text-red-300 rounded-md hover:bg-red-500/10 transition"
+              className="gs-mono text-[11px] px-3 py-1.5 border border-red-400/40 text-red-200 rounded-full hover:bg-red-500/20 transition"
             >
               Retry
             </button>
           </div>
         )}
 
-        <div className="flex items-end justify-between mb-10 gap-4 flex-wrap">
-          <div>
-            <p className="gs-mono text-[11px] text-zinc-400 tracking-[0.25em] uppercase mb-3">
-              Storage report
-            </p>
-            <h1 className="gs-syne text-4xl md:text-5xl font-bold tracking-tight text-white">
-              Free up <span>{formatSize(email.totalSize + duplicateWasteBytes)}</span>
-            </h1>
-            <p className="gs-mono text-xs text-zinc-300 mt-2">
-              From {email.heavyEmails.length} heavy emails &amp;{" "}
-              {drive.duplicateFiles.length} duplicate Drive groups
-            </p>
-          </div>
-          <button
-            onClick={() => fetchAll(true)}
-            disabled={refreshing}
-            className="gs-mono text-xs px-4 py-2 border border-white/20 rounded-md text-zinc-200 hover:border-white/40 hover:text-white transition disabled:opacity-40"
-          >
-            {refreshing ? "Scanning..." : "↻ Refresh Scan"}
-          </button>
-        </div>
-
-        <StorageGoalTracker
-          totalUsed={storage.derived.totalUsed}
-          totalLimit={storage.derived.totalLimit}
-          targetPercent={60}
-          freedBytes={freedBytes}
-          formatSize={formatSize}
-          heavyEmails={email.heavyEmails}
-          promotionsEmails={email.promotionsEmails}
-          spamEmails={email.spamEmails}
-          isDemo={isDemo}
-          onNukeComplete={(freedNow, ids) => {
-            setFreedBytes((prev) => prev + freedNow);
-            email.removeEmailsByIds(ids);
-            showToast(
-              `Moved ${ids.length} emails to trash · freed ${formatSize(freedNow)}`
-            );
-          }}
-        />
-
-        <StorageOverview
-          loadingOverview={storage.loading}
-          usedPercentage={storage.derived.usedPercentage}
-          totalUsed={storage.derived.totalUsed}
-          totalRemaining={storage.derived.totalRemaining}
-          formatSize={formatSize}
-        />
-
-        <RecoveryPanel
-          sortedRecovery={recoveryInsights}
-          formatSize={formatSize}
-        />
-
-        <PhotosCleanupGuide
-          estimatedPhotosUsage={storage.derived.estimatedPhotosUsage}
-          totalLimit={storage.derived.totalLimit}
-          formatSize={formatSize}
-        />
-
-        <VideosPanel photoAnalytics={storage.derived.estimatedPhotoAnalytics} />
-
-        <StatsGrid
-          loadingOverview={storage.loading}
-          heavyEmails={email.heavyEmails}
-          stats={email.stats}
-          totalSize={email.totalSize}
-          formatSize={formatSize}
-        />
-
-        <div className="grid md:grid-cols-2 gap-3 mb-8">
-          {loadingCharts ? (
-            <>
-              <ChartSkeleton />
-              <ChartSkeleton />
-            </>
+        {/* ── PERSISTENT 4-KPI TOP STRIP ── */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {storage.loading ? (
+            [...Array(4)].map((_, i) => (
+              <div
+                key={i}
+                className="rounded-2xl border border-white/[0.08] bg-[#0f0f14] p-5"
+              >
+                <GhostSkeleton className="h-3 w-20 mb-3" />
+                <GhostSkeleton className="h-7 w-28" />
+              </div>
+            ))
           ) : (
             <>
-              <StorageBreakdown
-                loadingCharts={loadingCharts}
-                pieData={pieData}
-                COLORS={COLORS}
-                usedPercentage={storage.derived.usedPercentage}
-              />
+              <div className="rounded-2xl border border-white/[0.08] bg-[#0f0f14] p-5">
+                <div className="flex items-center justify-between">
+                  <p className="gs-mono text-[10px] uppercase tracking-[0.18em] text-zinc-400">
+                    Quota Used
+                  </p>
+                  <span className="gs-mono text-xs text-indigo-300 font-semibold">
+                    {currentPct}%
+                  </span>
+                </div>
+                <p className="gs-syne text-2xl font-bold text-white mt-2">
+                  {formatSize(currentUsed)}
+                </p>
+                <div className="h-1 rounded-full bg-white/10 mt-3 overflow-hidden">
+                  <motion.div
+                    className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-indigo-300"
+                    animate={{ width: `${currentPct}%` }}
+                    transition={{ duration: 0.5 }}
+                  />
+                </div>
+                <p className="gs-mono text-[10px] text-zinc-400 mt-1.5">
+                  of {formatSize(totalLimit)}
+                </p>
+              </div>
 
-              <AIStorageAdvisor
-                usedPercentage={Math.max(
-                  0,
-                  storage.derived.totalLimit > 0
-                    ? Math.round(
-                        ((storage.derived.totalUsed - freedBytes) /
-                          storage.derived.totalLimit) *
-                          100
-                      )
-                    : storage.derived.usedPercentage
-                )}
-                totalUsed={Math.max(0, storage.derived.totalUsed - freedBytes)}
-                totalLimit={storage.derived.totalLimit}
-                driveSize={drive.driveSize}
-                heavyEmailSize={email.totalSize}
-                promotionsSize={email.promotionsSize}
-                spamSize={email.spamSize}
-                duplicateSize={duplicateWasteBytes}
-                topSenders={topSenders}
-                largestFiles={drive.largestDriveFiles}
-                formatSize={formatSize}
-                isDemo={isDemo}
-              />
+              <div className="rounded-2xl border border-white/[0.08] bg-[#0f0f14] p-5">
+                <p className="gs-mono text-[10px] uppercase tracking-[0.18em] text-zinc-400">
+                  Recoverable
+                </p>
+                <p className="gs-syne text-2xl font-bold text-white mt-2">
+                  {formatSize(totalRecoverable)}
+                </p>
+                <p className="gs-mono text-[10px] text-zinc-400 mt-2">
+                  Dupes + Gmail waste
+                </p>
+              </div>
+
+              <button
+                onClick={() => setActiveTab("drive")}
+                className="text-left rounded-2xl border border-white/[0.08] bg-[#0f0f14] p-5 hover:border-indigo-400/40 transition"
+              >
+                <p className="gs-mono text-[10px] uppercase tracking-[0.18em] text-zinc-400">
+                  MD5 Dupes
+                </p>
+                <p className="gs-syne text-2xl font-bold text-white mt-2">
+                  {formatSize(duplicateWasteBytes)}
+                </p>
+                <p className="gs-mono text-[10px] text-indigo-300 mt-2">
+                  {drive.duplicateFiles.length} exact groups →
+                </p>
+              </button>
+
+              <div
+                className={`rounded-2xl border p-5 transition ${
+                  freedBytes > 0
+                    ? "border-indigo-400/40 bg-indigo-500/10"
+                    : "border-white/[0.08] bg-[#0f0f14]"
+                }`}
+              >
+                <p className="gs-mono text-[10px] uppercase tracking-[0.18em] text-zinc-400">
+                  Freed Session
+                </p>
+                <p className="gs-syne text-2xl font-bold text-white mt-2">
+                  {freedBytes > 0 ? `+${formatSize(freedBytes)}` : "0 MB"}
+                </p>
+                <p className="gs-mono text-[10px] text-zinc-400 mt-2">
+                  Reversible 30-day Trash
+                </p>
+              </div>
             </>
           )}
         </div>
 
-        <TopStorageConsumers
-          sortedEmails={email.sortedEmails}
-          formatSize={formatSize}
-        />
-
-        <SenderAnalysis
-          heavyEmails={email.heavyEmails}
-          promotionsEmails={email.promotionsEmails}
-          spamEmails={email.spamEmails}
-          formatSize={formatSize}
-          onDeleteEmails={async (ids) => {
-            const { freed } = await email.trashEmailsByIds(ids, showToast, {
-              skipConfirm: true,
-              source: "mixed",
-            });
-            if (freed > 0) {
-              setFreedBytes((prev) => prev + freed);
-            }
-          }}
-        />
-
-        <DriveUsagePanel
-          driveSize={drive.driveSize}
-          driveFiles={drive.driveFiles}
-          formatSize={formatSize}
-        />
-
-        <LargestFilesPanel
-          largestDriveFiles={drive.largestDriveFiles}
-          formatSize={formatSize}
-          getFileIcon={getFileIcon}
-        />
-
-        <DriveBulkDelete
-          largestDriveFiles={drive.largestDriveFiles}
-          cleanupCandidates={drive.cleanupCandidates}
-          formatSize={formatSize}
-          getFileIcon={getFileIcon}
-          deleteFiles={drive.deleteFiles}
-          onDeleted={(freed) => {
-            setFreedBytes((prev) => prev + freed);
-            showToast(`Freed ${formatSize(freed)} from Drive`);
-          }}
-        />
-
-        <CleanupCandidates
-          cleanupCandidates={drive.cleanupCandidates}
-          formatSize={formatSize}
-          getCleanupReason={getCleanupReason}
-        />
-
-        {/* Cleanup Categories */}
-        <div className="border border-white/[0.07] rounded-3xl p-8 bg-white/[0.02] backdrop-blur-xl mb-8">
-          <div className="flex items-center justify-between mb-8">
-            <div>
-              <p className="gs-mono text-[10px] uppercase tracking-[0.3em] text-zinc-400 mb-3">
-                Storage Categories
-              </p>
-              <h2 className="text-3xl font-semibold tracking-tight">
-                Cleanup Opportunities
-              </h2>
-            </div>
-          </div>
-          <p className="text-zinc-500 text-sm mb-4">Organized by file type</p>
-          <div className="grid md:grid-cols-2 gap-4 mb-5">
-            {drive.cleanupCategories.map((category, i) => (
-              <motion.div
-                key={category.title}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.06 }}
-                className="border border-white/[0.05] bg-white/[0.015] rounded-2xl p-6 hover:bg-white/[0.03] transition-all"
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-4">
-                    <span className="text-2xl">{category.icon}</span>
-                    <div>
-                      <h3 className="text-lg font-medium">{category.title}</h3>
-                      <p className="text-zinc-500 text-sm mt-1">
-                        {category.files.length} files detected
-                      </p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-2xl font-semibold">
-                      {formatSize(category.totalSize)}
-                    </p>
-                    <p className="text-zinc-400 text-xs mt-1">Recoverable</p>
+        {/* ── TABBED WORKSPACE BODY ── */}
+        <AnimatePresence mode="wait">
+          {activeTab === "overview" && (
+            <motion.div
+              key="tab-overview"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+              className="space-y-6"
+            >
+              {/* Real Byte Distribution Bar (Drive vs Photos vs Gmail) */}
+              <div className="rounded-3xl border border-white/[0.08] bg-[#0f0f14] p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <p className="gs-mono text-[10px] uppercase tracking-[0.22em] text-zinc-400">
+                    Storage Distribution by Service
+                  </p>
+                  <div className="flex flex-wrap items-center gap-4 gs-mono text-[11px] text-zinc-300">
+                    <span className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-indigo-400" />
+                      Drive {formatSize(driveBytes)} ({driveSharePct}%)
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-zinc-400" />
+                      Photos est. {formatSize(photosBytes)} ({photosSharePct}%)
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-white/30" />
+                      Gmail {formatSize(gmailSampledBytes)} ({gmailSharePct}%)
+                    </span>
                   </div>
                 </div>
-              </motion.div>
-            ))}
-          </div>
-        </div>
 
-        <DuplicateStorage
-          duplicateFiles={drive.duplicateFiles}
-          formatSize={formatSize}
-        />
-
-        {/* Mailbox Categories */}
-        <div className="border border-white/[0.07] rounded-xl p-6 bg-white/[0.015] mb-8">
-          <p className="gs-mono text-[10px] text-zinc-400 tracking-[0.2em] uppercase mb-5">
-            Mailbox Categories
-          </p>
-          <div className="grid md:grid-cols-4 gap-3">
-            {usefulLabels.map((label) => (
-              <div
-                key={label.id}
-                className="border border-white/[0.06] rounded-lg p-4 text-center bg-white/[0.01] hover:bg-white/[0.03] transition"
-              >
-                <p className="gs-mono text-[9px] text-zinc-400 tracking-[0.15em] uppercase mb-1">
-                  Category
-                </p>
-                <p className="gs-syne text-sm font-bold text-white/70">
-                  {label.name.replace("CATEGORY_", "")}
-                </p>
+                <div className="h-2.5 rounded-full bg-white/[0.06] overflow-hidden flex gap-0.5">
+                  <div
+                    className="h-full bg-indigo-400 transition-all duration-500"
+                    style={{ width: `${driveSharePct}%` }}
+                  />
+                  <div
+                    className="h-full bg-zinc-400 transition-all duration-500"
+                    style={{ width: `${photosSharePct}%` }}
+                  />
+                  <div
+                    className="h-full bg-white/35 transition-all duration-500"
+                    style={{ width: `${gmailSharePct}%` }}
+                  />
+                </div>
               </div>
-            ))}
-          </div>
-        </div>
 
-        {/* Smart Insights */}
-        <div className="border border-white/[0.07] rounded-xl p-6 bg-white/[0.015] mb-8">
-          <p className="gs-mono text-[10px] text-zinc-400 tracking-[0.2em] uppercase mb-5">
-            Smart Insights
-          </p>
-          <div className="grid md:grid-cols-3 gap-4">
-            {[
-              {
-                icon: "⚠",
-                text: "Old emails with large attachments detected",
-                note: "Priority cleanup target",
-              },
-              {
-                icon: "◈",
-                text: "Promotions may be consuming unnecessary space",
-                note: "Bulk-delete safe",
-              },
-              {
-                icon: "↑",
-                text: "Cleaning attachments can free significant storage",
-                note: "Highest ROI action",
-              },
-            ].map((insight, i) => (
-              <div
-                key={i}
-                className="p-4 rounded-lg border border-white/[0.05] bg-white/[0.01]"
-              >
-                <span className="text-white/25 text-sm">{insight.icon}</span>
-                <p className="gs-mono text-[11px] text-zinc-500 mt-2 leading-relaxed">
-                  {insight.text}
-                </p>
-                <p className="gs-mono text-[10px] text-zinc-400 mt-1">
-                  {insight.note}
-                </p>
+              <div className="grid lg:grid-cols-12 gap-6 items-start">
+                <div className="lg:col-span-7">
+                  <StorageGoalTracker
+                    totalUsed={storage.derived.totalUsed}
+                    totalLimit={storage.derived.totalLimit}
+                    targetPercent={60}
+                    freedBytes={freedBytes}
+                    formatSize={formatSize}
+                    heavyEmails={email.heavyEmails}
+                    promotionsEmails={email.promotionsEmails}
+                    spamEmails={email.spamEmails}
+                    isDemo={isDemo}
+                    onNukeComplete={(freedNow, ids) => {
+                      setFreedBytes((prev) => prev + freedNow);
+                      email.removeEmailsByIds(ids);
+                      appendLog({
+                        label: `Bulk email sweep (${ids.length} emails)`,
+                        freedBytes: freedNow,
+                        driveIds: [],
+                        gmailIds: ids,
+                      });
+                      showToast(
+                        `Moved ${ids.length} emails to trash · freed ${formatSize(freedNow)}`
+                      );
+                    }}
+                  />
+                </div>
+
+                <div className="lg:col-span-5 space-y-6">
+                  <AIStorageAdvisor
+                    usedPercentage={currentPct}
+                    totalUsed={currentUsed}
+                    totalLimit={totalLimit}
+                    driveFiles={drive.driveFiles}
+                    duplicateFiles={drive.duplicateFiles}
+                    heavyEmails={email.heavyEmails}
+                    promotionsEmails={email.promotionsEmails}
+                    spamEmails={email.spamEmails}
+                    formatSize={formatSize}
+                    isDemo={isDemo}
+                    onExecutePlan={handleExecuteAiPlan}
+                  />
+
+                  {/* Session Activity Audit Log */}
+                  {sessionLogs.length > 0 && (
+                    <div className="rounded-3xl border border-white/[0.08] bg-[#0f0f14] p-5 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <p className="gs-mono text-[10px] uppercase tracking-[0.2em] text-zinc-400">
+                          Session Activity Log
+                        </p>
+                        {email.deleteHistory.length > 0 && (
+                          <button
+                            onClick={() => email.handleUndo(showToast)}
+                            className="gs-mono text-[10px] text-indigo-300 hover:text-white transition"
+                          >
+                            ↩ Undo last email trash
+                          </button>
+                        )}
+                      </div>
+                      <div className="divide-y divide-white/[0.06]">
+                        {sessionLogs.map((log) => (
+                          <div
+                            key={log.id}
+                            className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs text-white truncate">
+                                {log.label}
+                              </p>
+                              <p className="gs-mono text-[10px] text-zinc-500 mt-0.5">
+                                {log.timestamp} ·{" "}
+                                {log.driveIds.length > 0
+                                  ? `${log.driveIds.length} Drive`
+                                  : ""}
+                                {log.driveIds.length > 0 &&
+                                log.gmailIds.length > 0
+                                  ? " + "
+                                  : ""}
+                                {log.gmailIds.length > 0
+                                  ? `${log.gmailIds.length} Gmail`
+                                  : ""}
+                              </p>
+                            </div>
+                            <span className="gs-mono text-xs text-indigo-300 font-medium flex-shrink-0">
+                              +{formatSize(log.freedBytes)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
-            ))}
-          </div>
-        </div>
+            </motion.div>
+          )}
 
-        <EmailCleanerPanel
-          activeTab={email.activeTab}
-          setActiveTab={email.setActiveTab}
-          selectedEmails={email.selectedEmails}
-          setSelectedEmails={email.setSelectedEmails}
-          deleteHistory={email.deleteHistory}
-          currentEmails={email.currentEmails}
-          paginatedEmails={email.paginatedEmails}
-          page={email.page}
-          setPage={email.setPage}
-          PAGE_SIZE={email.PAGE_SIZE}
-          openingId={openingId}
-          setOpeningId={setOpeningId}
-          loadingLarge={email.loadingLarge}
-          loadingPromotions={email.loadingPromotions}
-          loadingSpam={email.loadingSpam}
-          formatSize={formatSize}
-          toggleSelect={email.toggleSelect}
-          handleDelete={async () => {
-            const { freed } = await email.handleDelete(showToast);
-            if (freed > 0) {
-              setFreedBytes((prev) => prev + freed);
-            }
-          }}
-          handleUndo={() => email.handleUndo(showToast)}
-          emailCache={email.emailCache}
-          session={session}
-          router={router}
-          isDemo={isDemo}
-        />
+          {activeTab === "drive" && (
+            <motion.div
+              key="tab-drive"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+              className="space-y-6"
+            >
+              <DuplicateStorage
+                duplicateFiles={drive.duplicateFiles}
+                formatSize={formatSize}
+                onTrashDuplicates={async (ids, label) => {
+                  const res = await drive.deleteFiles(ids);
+                  if (res.freed > 0) {
+                    setFreedBytes((prev) => prev + res.freed);
+                    appendLog({
+                      label,
+                      freedBytes: res.freed,
+                      driveIds: res.deleted,
+                      gmailIds: [],
+                    });
+                    showToast(
+                      `Trashed ${res.deleted.length} duplicate cop${res.deleted.length > 1 ? "ies" : "y"} · freed ${formatSize(res.freed)}`
+                    );
+                  }
+                  return res;
+                }}
+              />
+
+              <DriveBulkDelete
+                largestDriveFiles={drive.largestDriveFiles}
+                cleanupCandidates={drive.cleanupCandidates}
+                formatSize={formatSize}
+                getFileIcon={getFileIcon}
+                deleteFiles={drive.deleteFiles}
+                isDemo={isDemo}
+                onDeleted={(freed) => {
+                  setFreedBytes((prev) => prev + freed);
+                  showToast(`Freed ${formatSize(freed)} from Drive`);
+                }}
+              />
+            </motion.div>
+          )}
+
+          {activeTab === "gmail" && (
+            <motion.div
+              key="tab-gmail"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+              className="space-y-6"
+            >
+              <SenderAnalysis
+                heavyEmails={email.heavyEmails}
+                promotionsEmails={email.promotionsEmails}
+                spamEmails={email.spamEmails}
+                formatSize={formatSize}
+                onDeleteEmails={async (ids) => {
+                  const { freed } = await email.trashEmailsByIds(
+                    ids,
+                    showToast,
+                    {
+                      skipConfirm: true,
+                      source: "mixed",
+                    }
+                  );
+                  if (freed > 0) {
+                    setFreedBytes((prev) => prev + freed);
+                  }
+                }}
+              />
+
+              <div className="border border-white/[0.08] rounded-3xl bg-[#0f0f14] overflow-hidden">
+                <EmailCleanerPanel
+                  activeTab={email.activeTab}
+                  setActiveTab={email.setActiveTab}
+                  selectedEmails={email.selectedEmails}
+                  setSelectedEmails={email.setSelectedEmails}
+                  deleteHistory={email.deleteHistory}
+                  currentEmails={email.currentEmails}
+                  paginatedEmails={email.paginatedEmails}
+                  page={email.page}
+                  setPage={email.setPage}
+                  PAGE_SIZE={email.PAGE_SIZE}
+                  openingId={openingId}
+                  setOpeningId={setOpeningId}
+                  loadingLarge={email.loadingLarge}
+                  loadingPromotions={email.loadingPromotions}
+                  loadingSpam={email.loadingSpam}
+                  formatSize={formatSize}
+                  toggleSelect={email.toggleSelect}
+                  handleDelete={async () => {
+                    const { freed } = await email.handleDelete(showToast);
+                    if (freed > 0) {
+                      setFreedBytes((prev) => prev + freed);
+                    }
+                  }}
+                  handleUndo={() => email.handleUndo(showToast)}
+                  emailCache={email.emailCache}
+                  session={session}
+                  router={router}
+                  isDemo={isDemo}
+                />
+              </div>
+            </motion.div>
+          )}
+
+          {activeTab === "photos" && (
+            <motion.div
+              key="tab-photos"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+            >
+              <PhotosCleanupGuide
+                estimatedPhotosUsage={storage.derived.estimatedPhotosUsage}
+                totalLimit={storage.derived.totalLimit}
+                formatSize={formatSize}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
-      <footer className="border-t border-white/10 mt-10 py-5 px-8">
-        <div className="max-w-7xl mx-auto flex justify-between items-center flex-wrap gap-2">
-          <span className="gs-mono text-xs text-zinc-400">
+      <footer className="border-t border-white/[0.08] mt-12 py-6 px-6">
+        <div className="max-w-6xl mx-auto flex justify-between items-center flex-wrap gap-2">
+          <span className="gs-mono text-xs text-zinc-500">
             GhostSpace · 2026
           </span>
-          <span className="gs-mono text-xs text-zinc-400">
+          <span className="gs-mono text-xs text-zinc-500">
             {isDemo
-              ? "Interactive Demo Sandbox · Simulated Data"
-              : "Server-side OAuth · Reversible 30-day Trash"}
+              ? "Demo Sandbox · Simulated Data"
+              : "Server-side OAuth · 30-day Trash"}
           </span>
         </div>
       </footer>
@@ -697,11 +769,8 @@ export default function Dashboard() {
   return (
     <Suspense
       fallback={
-        <main
-          className="min-h-screen text-white flex items-center justify-center"
-          style={{ backgroundColor: "#080808" }}
-        >
-          <p className="gs-mono text-xs text-zinc-500 tracking-[0.25em] uppercase">
+        <main className="min-h-screen bg-[#08080a] text-white flex items-center justify-center">
+          <p className="gs-mono text-xs text-zinc-400 tracking-[0.25em] uppercase">
             Loading GhostSpace...
           </p>
         </main>

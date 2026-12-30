@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import ConfirmActionModal from "@/components/dashboard/ConfirmActionModal";
 
 type Props = {
   activeTab: "large" | "promotions" | "spam";
@@ -36,7 +38,7 @@ type Props = {
 
   toggleSelect: (id: string) => void;
 
-  handleDelete: () => void;
+  handleDelete: () => Promise<void> | void;
 
   handleUndo: () => void;
 
@@ -76,6 +78,9 @@ export default function EmailCleanerPanel({
   isDemo = false,
 }: Props) {
 
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
   const isLoading =
     activeTab === "large"
       ? loadingLarge
@@ -83,8 +88,38 @@ export default function EmailCleanerPanel({
       ? loadingPromotions
       : loadingSpam;
 
+  const selectedBytes = currentEmails
+    .filter((e) => selectedEmails.includes(e.id))
+    .reduce((sum, e) => sum + Number(e.size || 0), 0);
+
+  const executeTrash = async () => {
+    setDeleting(true);
+    try {
+      await handleDelete();
+      setConfirmOpen(false);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
-    <div>
+    <>
+      <ConfirmActionModal
+        open={confirmOpen}
+        eyebrow="Gmail Cleanup"
+        title={`Move ${selectedEmails.length} email${selectedEmails.length !== 1 ? "s" : ""} to Trash?`}
+        description="Selected emails will be moved to Gmail Trash. You can click Undo right after or restore them within 30 days."
+        itemCount={selectedEmails.length}
+        itemLabel={selectedEmails.length === 1 ? "email" : "emails"}
+        estimatedSize={formatSize(selectedBytes)}
+        confirmLabel="Move to Trash"
+        tone="danger"
+        loading={deleting}
+        onConfirm={executeTrash}
+        onCancel={() => setConfirmOpen(false)}
+      />
+
+      <div>
         {/* Tab bar */}
         <div className="flex items-center border-b border-white/[0.06] px-2">
         {(["large","promotions","spam"] as const).map((tab) => (
@@ -107,7 +142,7 @@ export default function EmailCleanerPanel({
             {selectedEmails.length > 0 && (
                 <motion.button
                 initial={{ opacity:0, x:8 }} animate={{ opacity:1, x:0 }} exit={{ opacity:0, x:8 }}
-                onClick={handleDelete}
+                onClick={() => setConfirmOpen(true)}
                 className="gs-mono text-[10px] px-3 py-1.5 bg-red-500/15 text-red-400 border border-red-500/20 rounded-md hover:bg-red-500/25 transition"
                 >
                 Trash {selectedEmails.length}
@@ -255,6 +290,7 @@ export default function EmailCleanerPanel({
             </>
         )}
         </div>
-    </div>
+      </div>
+    </>
   );
 }

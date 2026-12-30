@@ -2,6 +2,8 @@
 
 import { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { getCleanupReason } from "@/lib/formatters";
+import ConfirmActionModal from "@/components/dashboard/ConfirmActionModal";
 import type { DriveFileItem } from "@/lib/types";
 
 interface DriveBulkDeleteProps {
@@ -13,6 +15,7 @@ interface DriveBulkDeleteProps {
   deleteFiles: (
     ids: string[]
   ) => Promise<{ freed: number; deleted: string[] }>;
+  isDemo?: boolean;
 }
 
 type SortKey = "size" | "date" | "type";
@@ -64,6 +67,7 @@ function FileRow({
   formatSize,
   getFileIcon,
   index,
+  isDemo,
 }: {
   file: DriveFileItem;
   selected: boolean;
@@ -71,10 +75,14 @@ function FileRow({
   formatSize: (n: number) => string;
   getFileIcon: (mime: string) => string;
   index: number;
+  isDemo?: boolean;
 }) {
   const bytes = Number(file.size) || 0;
   const rawDate = file.modifiedTime || file.createdTime;
   const modified = rawDate ? new Date(rawDate).toLocaleDateString() : "Unknown";
+  const reason = getCleanupReason(file);
+  const driveUrl =
+    file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`;
 
   return (
     <motion.div
@@ -84,23 +92,23 @@ function FileRow({
       exit={{ opacity: 0, x: -16 }}
       transition={{ duration: 0.2, delay: index * 0.02 }}
       onClick={() => onToggle(file.id)}
-      className={`flex items-center gap-4 px-5 py-3.5 rounded-xl cursor-pointer transition-all border ${
+      className={`flex items-center gap-3.5 sm:gap-4 px-4 sm:px-5 py-3.5 rounded-xl cursor-pointer transition-all border ${
         selected
-          ? "bg-white/[0.05] border-white/20"
-          : "bg-white/[0.01] border-white/[0.04] hover:bg-white/[0.03] hover:border-white/[0.08]"
+          ? "bg-indigo-500/10 border-indigo-400/40"
+          : "bg-white/[0.015] border-white/[0.06] hover:bg-white/[0.035] hover:border-white/[0.12]"
       }`}
     >
       <div
         className={`w-4 h-4 rounded flex items-center justify-center flex-shrink-0 border transition-all ${
-          selected ? "bg-white border-white" : "border-white/20"
+          selected ? "bg-indigo-500 border-indigo-400" : "border-white/25"
         }`}
       >
         {selected && (
           <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
             <path
               d="M1 4l3 3L9 1"
-              stroke="#000"
-              strokeWidth="1.5"
+              stroke="#fff"
+              strokeWidth="1.6"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -108,20 +116,40 @@ function FileRow({
         )}
       </div>
 
-      <span className="text-xl flex-shrink-0">
+      <span className="text-lg flex-shrink-0">
         {getFileIcon(file.mimeType)}
       </span>
 
       <div className="flex-1 min-w-0">
-        <p className="gs-mono text-[12px] text-white/80 truncate">{file.name}</p>
+        <div className="flex items-center gap-2 flex-wrap">
+          <p className="gs-mono text-xs text-white truncate max-w-[260px] sm:max-w-[380px]">
+            {file.name}
+          </p>
+          <span className="gs-mono text-[9px] px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/10 text-zinc-300 hidden sm:inline">
+            {reason}
+          </span>
+        </div>
         <p className="gs-mono text-[10px] text-zinc-400 mt-0.5">
           Modified {modified}
         </p>
       </div>
 
-      <p className="gs-mono text-[13px] text-white/70 flex-shrink-0">
-        {formatSize(bytes)}
-      </p>
+      <div className="flex items-center gap-3 flex-shrink-0">
+        <p className="gs-mono text-xs sm:text-[13px] text-white/90 font-medium">
+          {formatSize(bytes)}
+        </p>
+        {!isDemo && (
+          <a
+            href={driveUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="gs-mono text-[10px] px-2.5 py-1 rounded-lg border border-white/10 text-zinc-400 hover:text-white hover:border-white/25 transition hidden sm:inline-block"
+          >
+            Open ↗
+          </a>
+        )}
+      </div>
     </motion.div>
   );
 }
@@ -133,11 +161,13 @@ export default function DriveBulkDelete({
   getFileIcon,
   onDeleted,
   deleteFiles,
+  isDemo = false,
 }: DriveBulkDeleteProps) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sortKey, setSortKey] = useState<SortKey>("size");
   const [filter, setFilter] = useState<FilterKey>("all");
   const [isDeleting, setIsDeleting] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [toast, setToast] = useState<string | null>(null);
 
@@ -189,13 +219,13 @@ export default function DriveBulkDelete({
     setTimeout(() => setToast(null), 2500);
   };
 
-  const handleDelete = async () => {
-    if (selected.size === 0) return;
+  const requestDelete = () => {
+    if (selected.size === 0 || isDeleting) return;
+    setConfirmOpen(true);
+  };
 
-    const confirmed = confirm(
-      `Move ${selected.size} Drive file${selected.size > 1 ? "s" : ""} to trash?\n\nThis will free approximately ${formatSize(selectedBytes)}.`
-    );
-    if (!confirmed) return;
+  const executeDelete = async () => {
+    if (selected.size === 0) return;
 
     setIsDeleting(true);
     setProgress({ done: 0, total: selected.size });
@@ -206,6 +236,7 @@ export default function DriveBulkDelete({
 
       setProgress({ done: selected.size, total: selected.size });
       setSelected(new Set());
+      setConfirmOpen(false);
       if (deleted.length > 0) {
         onDeleted(freed, deleted);
         showToast(
@@ -227,7 +258,23 @@ export default function DriveBulkDelete({
     progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
 
   return (
-    <div className="border border-white/[0.07] rounded-3xl p-8 bg-white/[0.02] backdrop-blur-xl mb-8">
+    <>
+      <ConfirmActionModal
+        open={confirmOpen}
+        eyebrow="Google Drive Cleanup"
+        title={`Move ${selected.size} Drive file${selected.size > 1 ? "s" : ""} to Trash?`}
+        description="Selected files will be moved to your Google Drive Trash so you can recover them anytime within 30 days."
+        itemCount={selected.size}
+        itemLabel={selected.size === 1 ? "Drive file" : "Drive files"}
+        estimatedSize={formatSize(selectedBytes)}
+        confirmLabel="Move to Trash"
+        tone="danger"
+        loading={isDeleting}
+        onConfirm={executeDelete}
+        onCancel={() => setConfirmOpen(false)}
+      />
+
+      <div className="border border-white/[0.07] rounded-3xl p-8 bg-white/[0.02] backdrop-blur-xl mb-8">
       <AnimatePresence>
         {toast && (
           <motion.div
@@ -264,7 +311,7 @@ export default function DriveBulkDelete({
               {selected.size} selected · {formatSize(selectedBytes)}
             </p>
             <button
-              onClick={handleDelete}
+              onClick={requestDelete}
               className="gs-mono text-[11px] px-5 py-2.5 rounded-xl border border-red-500/30 text-red-400 bg-red-500/5 hover:bg-red-500/10 hover:border-red-500/50 transition"
             >
               Move to trash →
@@ -348,6 +395,7 @@ export default function DriveBulkDelete({
               formatSize={formatSize}
               getFileIcon={getFileIcon}
               index={i}
+              isDemo={isDemo}
             />
           ))}
         </AnimatePresence>
@@ -389,7 +437,7 @@ export default function DriveBulkDelete({
                 Clear
               </button>
               <button
-                onClick={handleDelete}
+                onClick={requestDelete}
                 className="gs-mono text-[11px] px-5 py-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/15 transition"
               >
                 Move {selected.size} to trash →
@@ -398,6 +446,7 @@ export default function DriveBulkDelete({
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+      </div>
+    </>
   );
 }

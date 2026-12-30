@@ -6,9 +6,9 @@ import { motion } from "framer-motion";
 import GhostLogo from "@/components/GhostLogo";
 import XRayHero from "@/components/landing/XRayHero";
 import {
-  AIChatPhoneDemo,
-  InteractiveBreakdownCard,
-  DesktopAppShowcase,
+  AICopilotReel,
+  AuditMotionShowcase,
+  DesktopProductReel,
   ArchitectureDiagram,
   BeforeAfterStrip,
 } from "@/components/landing/ProductShowcase";
@@ -127,7 +127,7 @@ export default function Home() {
         className="border-t border-white/[0.08] py-20 md:py-28 px-6 max-w-5xl mx-auto grid md:grid-cols-12 gap-10 md:gap-16 items-center"
       >
         <Reveal className="md:col-span-5 order-2 md:order-1">
-          <AIChatPhoneDemo />
+          <AICopilotReel />
         </Reveal>
 
         <Reveal
@@ -163,7 +163,7 @@ export default function Home() {
 
         <div className="grid md:grid-cols-12 gap-10 items-start">
           <Reveal className="md:col-span-7">
-            <InteractiveBreakdownCard />
+            <AuditMotionShowcase />
           </Reveal>
 
           <Reveal delay={0.08} className="md:col-span-5">
@@ -206,7 +206,7 @@ export default function Home() {
         </Reveal>
 
         <Reveal delay={0.06}>
-          <DesktopAppShowcase />
+          <DesktopProductReel />
         </Reveal>
       </section>
 

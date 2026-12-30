@@ -78,3 +78,32 @@ export interface DerivedQuota {
     percentageOfStorage: number;
   };
 }
+
+export interface AICleanupItem {
+  id: string;
+  kind: "drive" | "gmail";
+  label: string;
+  detail: string;
+  size: number;
+  risk: "zero" | "low" | "review";
+  reason: string;
+}
+
+export interface AICleanupPlan {
+  title: string;
+  summary: string;
+  riskLevel: "zero" | "low" | "moderate";
+  estimatedBytes: number;
+  items: AICleanupItem[];
+}
+
+export interface SessionActionLog {
+  id: string;
+  label: string;
+  freedBytes: number;
+  driveIds: string[];
+  gmailIds: string[];
+  timestamp: string;
+  undone?: boolean;
+}
+

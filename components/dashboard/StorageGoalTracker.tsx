@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import type { EmailSummary } from "@/lib/types";
 
@@ -109,13 +110,13 @@ function NukeConfirmModal({
     progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
   const colors = SAFETY_COLORS[mode.safetyLevel];
 
-  return (
+  return createPortal(
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center px-4"
-      style={{ backgroundColor: "rgba(0,0,0,0.85)", backdropFilter: "blur(8px)" }}
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+      style={{ backgroundColor: "rgba(4,4,8,0.82)", backdropFilter: "blur(8px)" }}
       onClick={!isRunning ? onCancel : undefined}
     >
       <motion.div
@@ -123,82 +124,79 @@ function NukeConfirmModal({
         animate={{ scale: 1, opacity: 1, y: 0 }}
         exit={{ scale: 0.96, opacity: 0, y: 10 }}
         transition={{ duration: 0.2 }}
-        className="w-full max-w-md rounded-2xl border p-8"
-        style={{ backgroundColor: "#0e0e0e", borderColor: colors.border }}
+        className="w-full max-w-[340px] sm:max-w-[380px] max-h-[85vh] overflow-y-auto rounded-2xl border p-5 sm:p-6"
+        style={{ backgroundColor: "#0e0e14", borderColor: colors.border }}
         onClick={(e) => e.stopPropagation()}
       >
         {!isRunning ? (
           <>
-            <div className="flex items-center gap-3 mb-6">
+            <div className="flex items-center gap-2 mb-3">
               <div
-                className="w-2 h-2 rounded-full"
+                className="w-1.5 h-1.5 rounded-full"
                 style={{ background: colors.text }}
               />
               <span
-                className="gs-mono text-[10px] uppercase tracking-[0.25em]"
+                className="gs-mono text-[9px] uppercase tracking-[0.22em]"
                 style={{ color: colors.text }}
               >
                 {colors.label}
               </span>
             </div>
 
-            <h3 className="gs-syne text-2xl font-bold mb-2">{mode.label}</h3>
-            <p className="gs-mono text-[12px] text-zinc-500 mb-6 leading-relaxed">
+            <h3 className="gs-syne text-lg sm:text-xl font-bold mb-1.5 text-white">
+              {mode.label}
+            </h3>
+            <p className="gs-mono text-[11px] text-zinc-400 mb-4 leading-relaxed">
               {mode.description}
             </p>
 
-            <div className="border border-white/[0.06] rounded-xl p-4 mb-6 bg-white/[0.02]">
-              <div className="flex justify-between items-center mb-1">
-                <span className="gs-mono text-[11px] text-zinc-400">
-                  Emails affected
-                </span>
-                <span className="gs-mono text-[13px] text-white">
+            <div className="border border-white/[0.08] rounded-xl px-3.5 py-2.5 mb-3 bg-black/40 space-y-1.5">
+              <div className="flex justify-between items-center text-[11px]">
+                <span className="gs-mono text-zinc-400">Emails affected</span>
+                <span className="gs-mono text-white font-medium">
                   {mode.emails.length}
                 </span>
               </div>
-              <div className="flex justify-between items-center">
-                <span className="gs-mono text-[11px] text-zinc-400">
-                  Estimated recovery
-                </span>
-                <span className="gs-mono text-[13px] text-white font-medium">
+              <div className="flex justify-between items-center text-[11px]">
+                <span className="gs-mono text-zinc-400">Recovery</span>
+                <span className="gs-mono text-white font-semibold">
                   {formatSize(mode.estimatedFree)}
                 </span>
               </div>
             </div>
 
-            <p className="gs-mono text-[11px] text-zinc-400 mb-6">
-              Emails will be moved to Trash (not permanently deleted). You can
-              recover them within 30 days.
+            <p className="gs-mono text-[10px] text-zinc-500 mb-4">
+              Moves to 30-day Trash · Reversible anytime.
             </p>
 
-            <div className="flex gap-3">
+            <div className="flex gap-2.5">
               <button
                 onClick={onCancel}
-                className="flex-1 gs-mono text-[11px] py-3 border border-white/10 rounded-xl text-zinc-500 hover:text-zinc-300 transition"
+                className="flex-1 gs-mono text-[11px] py-2.5 border border-white/15 rounded-xl text-zinc-300 hover:text-white transition"
               >
                 Cancel
               </button>
               <button
                 onClick={onConfirm}
-                className="flex-1 gs-mono text-[11px] py-3 rounded-xl font-medium transition"
+                className="flex-1 gs-mono text-[11px] py-2.5 rounded-xl font-semibold transition"
                 style={{
                   background: colors.border,
                   color: colors.text,
                   border: `1px solid ${colors.border}`,
                 }}
               >
-                Confirm — move to trash
+                Move to Trash
               </button>
             </div>
           </>
         ) : (
           <div className="text-center py-4">
-            <p className="gs-mono text-[11px] text-zinc-500 mb-6">
+            <p className="gs-mono text-[11px] text-zinc-400 mb-5">
               Moving emails to trash...
             </p>
 
-            <div className="relative mb-4">
-              <div className="h-1 rounded-full bg-white/[0.06] overflow-hidden">
+            <div className="relative mb-3">
+              <div className="h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
                 <motion.div
                   className="h-full rounded-full"
                   style={{ background: colors.text }}
@@ -212,7 +210,7 @@ function NukeConfirmModal({
               {progress.done} / {progress.total} emails
             </p>
             <p
-              className="gs-syne text-3xl font-bold mt-4"
+              className="gs-syne text-2xl font-bold mt-3"
               style={{ color: colors.text }}
             >
               {pct}%
@@ -220,7 +218,8 @@ function NukeConfirmModal({
           </div>
         )}
       </motion.div>
-    </motion.div>
+    </motion.div>,
+    document.body
   );
 }
 

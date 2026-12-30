@@ -3,41 +3,61 @@ import { GoogleGenAI } from "@google/genai";
 import { requireGoogleAuth } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/cache";
 import { formatSize } from "@/lib/formatters";
+import type { AICleanupItem, AICleanupPlan } from "@/lib/types";
 
 const RATE_LIMIT_REQUESTS = 20;
-const RATE_LIMIT_WINDOW_SEC = 60 * 10; // 20 questions per 10 minutes per user
+const RATE_LIMIT_WINDOW_SEC = 60 * 10;
 
-interface ChatMessage {
-  role: "user" | "assistant";
-  content: string;
-}
-
-interface SenderSnapshot {
-  domain: string;
-  count: number;
-  totalSize: number;
-}
-
-interface FileSnapshot {
-  name: string;
+interface CatalogEntry {
+  id: string;
+  kind: "drive" | "gmail";
+  label: string;
+  detail: string;
   size: number;
-  mimeType: string;
+  defaultRisk: "zero" | "low" | "review";
+  tags: string[];
 }
 
-function sanitizeMessages(raw: unknown): ChatMessage[] {
+interface RawGeminiAgentResponse {
+  message?: string;
+  plan?: {
+    title?: string;
+    summary?: string;
+    riskLevel?: "zero" | "low" | "moderate";
+    selected?: Array<{
+      id?: string;
+      kind?: "drive" | "gmail";
+      reason?: string;
+    }>;
+  } | null;
+}
+
+function sanitizeCatalog(raw: unknown): CatalogEntry[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter(
-      (m): m is ChatMessage =>
-        Boolean(m) &&
-        typeof m === "object" &&
-        (m.role === "user" || m.role === "assistant") &&
-        typeof m.content === "string"
+      (item): item is CatalogEntry =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof item.id === "string" &&
+        (item.kind === "drive" || item.kind === "gmail") &&
+        typeof item.label === "string" &&
+        typeof item.size === "number"
     )
-    .slice(-10)
-    .map((m) => ({
-      role: m.role,
-      content: m.content.slice(0, 1000),
+    .slice(0, 60)
+    .map((item) => ({
+      id: item.id,
+      kind: item.kind,
+      label: item.label.slice(0, 140),
+      detail: typeof item.detail === "string" ? item.detail.slice(0, 120) : "",
+      size: Math.max(0, Number(item.size)),
+      defaultRisk:
+        item.defaultRisk === "zero" || item.defaultRisk === "low"
+          ? item.defaultRisk
+          : "review",
+      tags: Array.isArray(item.tags)
+        ? item.tags.filter((t): t is string => typeof t === "string").slice(0, 5)
+        : [],
     }));
 }
 
@@ -65,7 +85,7 @@ export async function POST(req: NextRequest) {
 
   if (!process.env.GEMINI_API_KEY) {
     return NextResponse.json(
-      { error: "AI advisor is not configured on the server." },
+      { error: "AI agent is not configured on the server." },
       { status: 503 }
     );
   }
@@ -78,86 +98,62 @@ export async function POST(req: NextRequest) {
   }
 
   const question =
-    typeof body.question === "string" ? body.question.trim().slice(0, 800) : "";
+    typeof body.question === "string" ? body.question.trim().slice(0, 600) : "";
 
   if (!question) {
     return NextResponse.json(
-      { error: "Please enter a question." },
+      { error: "Please enter a cleanup goal or question." },
       { status: 400 }
     );
   }
 
-  const messages = sanitizeMessages(body.messages);
+  const catalog = sanitizeCatalog(body.catalog);
+  const catalogByKey = new Map(
+    catalog.map((item) => [`${item.kind}:${item.id}`, item])
+  );
+
   const usedPercentage =
-    typeof body.usedPercentage === "number" ? body.usedPercentage : null;
+    typeof body.usedPercentage === "number" ? body.usedPercentage : 0;
   const totalUsed = typeof body.totalUsed === "number" ? body.totalUsed : 0;
   const totalLimit = typeof body.totalLimit === "number" ? body.totalLimit : 0;
-  const driveSize = typeof body.driveSize === "number" ? body.driveSize : 0;
-  const promotionsSize =
-    typeof body.promotionsSize === "number" ? body.promotionsSize : 0;
-  const spamSize = typeof body.spamSize === "number" ? body.spamSize : 0;
-  const duplicateSize =
-    typeof body.duplicateSize === "number" ? body.duplicateSize : 0;
-  const heavyEmailSize =
-    typeof body.heavyEmailSize === "number" ? body.heavyEmailSize : 0;
 
-  const topSenders: SenderSnapshot[] = Array.isArray(body.topSenders)
-    ? body.topSenders.slice(0, 8)
-    : [];
-
-  const largestFiles: FileSnapshot[] = Array.isArray(body.largestFiles)
-    ? body.largestFiles.slice(0, 8)
-    : [];
-
-  const sendersContext =
-    topSenders.length > 0
-      ? topSenders
-          .map(
-            (s, i) =>
-              `  ${i + 1}. ${s.domain} — ${formatSize(s.totalSize)} across ${s.count} emails`
-          )
-          .join("\n")
-      : "  (No sender data loaded yet)";
-
-  const filesContext =
-    largestFiles.length > 0
-      ? largestFiles
-          .map(
-            (f, i) =>
-              `  ${i + 1}. ${f.name} (${f.mimeType}) — ${formatSize(f.size)}`
-          )
-          .join("\n")
-      : "  (No Drive file data loaded yet)";
-
-  const history = messages
-    .map((m) => `${m.role.toUpperCase()}: ${m.content}`)
+  const catalogSummary = catalog
+    .map(
+      (c) =>
+        `{"id":"${c.id}","kind":"${c.kind}","label":"${c.label.replace(/"/g, "'")}","detail":"${c.detail.replace(/"/g, "'")}","sizeBytes":${c.size},"size":"${formatSize(c.size)}","risk":"${c.defaultRisk}","tags":${JSON.stringify(c.tags)}}`
+    )
     .join("\n");
 
-  const prompt = `You are GhostSpace AI, a concise, practical Google storage optimization copilot.
+  const prompt = `You are GhostSpace AI, an executable Google storage cleanup agent.
 
-Account Storage Snapshot:
-- Total Used: ${totalLimit > 0 ? `${formatSize(totalUsed)} of ${formatSize(totalLimit)} (${usedPercentage ?? "Unknown"}%)` : "Unknown"}
-- Google Drive Scanned: ${formatSize(driveSize)}
-- Heavy Email Attachments: ${formatSize(heavyEmailSize)}
-- Promotions (sampled): ${formatSize(promotionsSize)}
-- Spam (sampled): ${formatSize(spamSize)}
-- Duplicate Drive Waste: ${formatSize(duplicateSize)}
+Account Quota:
+- Used: ${formatSize(totalUsed)} of ${formatSize(totalLimit)} (${usedPercentage}%)
+- Bytes needed to reach 60%: ${formatSize(Math.max(0, totalUsed - totalLimit * 0.6))}
 
-Top Email Senders by Storage:
-${sendersContext}
+Candidate Catalog (ONLY select IDs that exist verbatim below):
+${catalogSummary || "(No items in catalog)"}
 
-Largest Google Drive Files:
-${filesContext}
+User Goal / Request:
+"${question}"
 
-${history ? `Conversation History:\n${history}\n` : ""}
-Current User Question:
-${question}
+Respond STRICTLY as a JSON object with this schema:
+{
+  "message": "Concise 1-2 sentence explanation grounded in exact numbers.",
+  "plan": {
+    "title": "Short 3-6 word plan title",
+    "summary": "1-sentence summary of what will be moved to 30-day Trash",
+    "riskLevel": "zero" | "low" | "moderate",
+    "selected": [
+      { "id": "exact_id_from_catalog", "kind": "drive" | "gmail", "reason": "Short reason (max 12 words)" }
+    ]
+  } | null
+}
 
-Instructions:
-- Answer directly using the real account numbers, senders, and filenames above.
-- Prioritize highest-ROI, lowest-risk cleanup actions first.
-- Keep responses concise (3-6 bullet points or short paragraphs max).
-- Do not fabricate files or senders that are not in the snapshot.`;
+Rules:
+- Respect ALL user exclusions strictly (e.g. "without PDFs", "only safe", specific sender domains).
+- Prioritize "zero" risk (exact MD5 duplicate copies, spam) then "low" risk (old promos), before "review" items.
+- Select at most 18 items.
+- Never invent IDs. If the user is only asking a general question or no matching items exist, set "plan": null.`;
 
   try {
     const ai = new GoogleGenAI({
@@ -167,16 +163,90 @@ Instructions:
     const response = await ai.models.generateContent({
       model: "gemini-2.5-flash",
       contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+      },
     });
 
+    const rawText = response.text?.trim() || "";
+    let parsed: RawGeminiAgentResponse = {};
+    try {
+      parsed = JSON.parse(rawText) as RawGeminiAgentResponse;
+    } catch {
+      return NextResponse.json({
+        message: rawText || "Could not parse a cleanup plan.",
+        plan: null,
+        remaining: rateLimit.remaining,
+      });
+    }
+
+    // Server-side verification: hydrate ONLY real IDs from caller catalog and compute exact bytes
+    let verifiedPlan: AICleanupPlan | null = null;
+
+    if (parsed.plan && Array.isArray(parsed.plan.selected)) {
+      const seen = new Set<string>();
+      const verifiedItems: AICleanupItem[] = [];
+
+      for (const pick of parsed.plan.selected) {
+        if (!pick?.id || (pick.kind !== "drive" && pick.kind !== "gmail")) {
+          continue;
+        }
+        const key = `${pick.kind}:${pick.id}`;
+        if (seen.has(key)) continue;
+        const real = catalogByKey.get(key);
+        if (!real) continue;
+
+        seen.add(key);
+        verifiedItems.push({
+          id: real.id,
+          kind: real.kind,
+          label: real.label,
+          detail: real.detail,
+          size: real.size,
+          risk: real.defaultRisk,
+          reason:
+            typeof pick.reason === "string" && pick.reason.trim().length > 0
+              ? pick.reason.trim().slice(0, 100)
+              : "Selected by GhostSpace AI",
+        });
+      }
+
+      if (verifiedItems.length > 0) {
+        const estimatedBytes = verifiedItems.reduce((s, i) => s + i.size, 0);
+        const hasReview = verifiedItems.some((i) => i.risk === "review");
+        const hasLow = verifiedItems.some((i) => i.risk === "low");
+
+        verifiedPlan = {
+          title:
+            typeof parsed.plan.title === "string" && parsed.plan.title.trim()
+              ? parsed.plan.title.trim().slice(0, 80)
+              : "AI Storage Cleanup Plan",
+          summary:
+            typeof parsed.plan.summary === "string" &&
+            parsed.plan.summary.trim()
+              ? parsed.plan.summary.trim().slice(0, 160)
+              : `Moves ${verifiedItems.length} items (${formatSize(estimatedBytes)}) to 30-day Trash.`,
+          riskLevel: hasReview ? "moderate" : hasLow ? "low" : "zero",
+          estimatedBytes,
+          items: verifiedItems,
+        };
+      }
+    }
+
     return NextResponse.json({
-      plan: response.text || "I could not generate a recommendation right now.",
+      message:
+        typeof parsed.message === "string" && parsed.message.trim()
+          ? parsed.message.trim()
+          : verifiedPlan
+          ? `Prepared a cleanup plan to recover ${formatSize(verifiedPlan.estimatedBytes)}.`
+          : "No cleanup items matched that request.",
+      plan: verifiedPlan,
       remaining: rateLimit.remaining,
     });
   } catch (error) {
     console.error("[api/ghostspace-ai] Gemini error:", error);
     return NextResponse.json(
-      { error: "Failed to generate storage advice. Please try again." },
+      { error: "Failed to generate cleanup plan. Please try again." },
       { status: 500 }
     );
   }

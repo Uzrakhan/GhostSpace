@@ -1,4 +1,6 @@
 import type {
+  AICleanupItem,
+  AICleanupPlan,
   CleanupCategory,
   DriveAnalytics,
   DriveFileItem,
@@ -647,4 +649,270 @@ export function generateDemoAiResponse(
   }
 
   return `Your account is at **${usedPercentage}%** (${formatSize(totalUsed)} of ${formatSize(totalLimit)}).\n\nBiggest drivers right now:\n• **Google Drive:** ${formatSize(context.driveSize)}${biggestFile ? ` — led by ${biggestFile.name} (${formatSize(biggestFile.size)})` : ""}\n• **Exact MD5 Duplicates:** ${formatSize(duplicateSize)} wasted across identical copies\n• **Heavy Email Attachments:** ${formatSize(heavyEmailSize)}${topSender ? ` — top sender is ${topSender.domain} (${formatSize(topSender.totalSize)})` : ""}\n\nTry deleting a Drive file or running a Bulk Cleanup action above, then ask again to see live recalculated advice!`;
+}
+
+export function splitDuplicateGroup(group: DuplicateGroup): {
+  original: DriveFileItem;
+  extras: DriveFileItem[];
+} {
+  const scoreCopyPenalty = (name: string): number => {
+    const n = name.toLowerCase();
+    let penalty = 0;
+    if (n.includes("copy")) penalty += 50;
+    if (/\(\d+\)/.test(n)) penalty += 40;
+    if (n.includes("backup")) penalty += 35;
+    if (/_v\d+|final/.test(n)) penalty += 20;
+    penalty += Math.min(30, n.length * 0.25);
+    return penalty;
+  };
+
+  const sorted = [...group.files].sort((a, b) => {
+    const diff = scoreCopyPenalty(a.name) - scoreCopyPenalty(b.name);
+    if (Math.abs(diff) > 1) return diff;
+    const ta = new Date(a.createdTime || 0).getTime();
+    const tb = new Date(b.createdTime || 0).getTime();
+    return ta - tb;
+  });
+
+  return {
+    original: sorted[0],
+    extras: sorted.slice(1),
+  };
+}
+
+export function generateDemoAiAgentPlan(
+  question: string,
+  context: {
+    usedPercentage: number;
+    totalUsed: number;
+    totalLimit: number;
+    duplicateFiles: DuplicateGroup[];
+    driveFiles: DriveFileItem[];
+    heavyEmails: EmailSummary[];
+    promotionsEmails: EmailSummary[];
+    spamEmails: EmailSummary[];
+    formatSize: (bytes: number) => string;
+  }
+): { message: string; plan: AICleanupPlan | null } {
+  const q = question.toLowerCase();
+  const excludePdf =
+    q.includes("no pdf") ||
+    q.includes("without pdf") ||
+    q.includes("keep pdf") ||
+    q.includes("touching pdf");
+  const excludeWork =
+    q.includes("without work") ||
+    q.includes("no work") ||
+    q.includes("keep work");
+
+  const items: AICleanupItem[] = [];
+  const addedIds = new Set<string>();
+
+  const addItem = (item: AICleanupItem) => {
+    if (addedIds.has(`${item.kind}:${item.id}`)) return;
+    if (
+      excludePdf &&
+      (item.label.toLowerCase().includes(".pdf") ||
+        item.detail.toLowerCase().includes("pdf"))
+    ) {
+      return;
+    }
+    if (
+      excludeWork &&
+      (item.detail.toLowerCase().includes("acme-studio") ||
+        item.label.toLowerCase().includes("pitch") ||
+        item.label.toLowerCase().includes("invoice"))
+    ) {
+      return;
+    }
+    addedIds.add(`${item.kind}:${item.id}`);
+    items.push(item);
+  };
+
+  const duplicateExtraIds = new Set<string>();
+  const duplicateExtrasList: Array<{
+    file: DriveFileItem;
+    originalName: string;
+  }> = [];
+
+  for (const group of context.duplicateFiles) {
+    const { original, extras } = splitDuplicateGroup(group);
+    for (const ex of extras) {
+      duplicateExtraIds.add(ex.id);
+      duplicateExtrasList.push({ file: ex, originalName: original.name });
+    }
+  }
+
+  // Case 1: Specific sender cleanup
+  if (q.includes("sender") || q.includes("wetransfer") || q.includes("figma") || q.includes("amazon")) {
+    const allMail = [
+      ...context.heavyEmails,
+      ...context.promotionsEmails,
+      ...context.spamEmails,
+    ];
+    const domainTotals = new Map<string, { size: number; emails: EmailSummary[] }>();
+    for (const e of allMail) {
+      const m = (e.fromEmail || e.from).match(/@([\w.-]+)/);
+      const domain = m ? m[1].toLowerCase() : e.from.toLowerCase();
+      const entry = domainTotals.get(domain) ?? { size: 0, emails: [] };
+      entry.size += e.size;
+      entry.emails.push(e);
+      domainTotals.set(domain, entry);
+    }
+
+    const explicitDomain = Array.from(domainTotals.keys()).find((d) =>
+      q.includes(d.split(".")[0])
+    );
+    const ranked = Array.from(domainTotals.entries()).sort(
+      (a, b) => b[1].size - a[1].size
+    );
+    const target = explicitDomain
+      ? [explicitDomain, domainTotals.get(explicitDomain)!] as const
+      : ranked[0];
+
+    if (target && target[1].emails.length > 0) {
+      const [domain, data] = target;
+      for (const e of data.emails.slice(0, 12)) {
+        addItem({
+          id: e.id,
+          kind: "gmail",
+          label: e.subject,
+          detail: `${e.fromEmail} · ${e.date}`,
+          size: e.size,
+          risk: "low",
+          reason: `Top space-consuming sender (${domain})`,
+        });
+      }
+      const estimatedBytes = items.reduce((s, i) => s + i.size, 0);
+      return {
+        message: `Found ${items.length} scanned email${items.length !== 1 ? "s" : ""} from **${domain}** consuming **${context.formatSize(estimatedBytes)}**. Review and approve below to move them to 30-day Gmail Trash.`,
+        plan: {
+          title: `Clean emails from ${domain}`,
+          summary: `Targets ${items.length} messages from your heaviest sender domain.`,
+          riskLevel: "low",
+          estimatedBytes,
+          items,
+        },
+      };
+    }
+  }
+
+  // Case 2: Dupes + Promos / Safe sweep / Target 60% / Free X GB
+  const want60 = q.includes("60%") || q.includes("goal") || q.includes("under");
+  const wantDupes =
+    q.includes("dupe") ||
+    q.includes("duplicate") ||
+    q.includes("safe") ||
+    want60 ||
+    q.includes("free") ||
+    q.includes("clean");
+  const wantPromos =
+    q.includes("promo") ||
+    q.includes("spam") ||
+    q.includes("safe") ||
+    want60 ||
+    q.includes("free") ||
+    q.includes("clean");
+
+  if (wantDupes) {
+    for (const { file, originalName } of duplicateExtrasList) {
+      addItem({
+        id: file.id,
+        kind: "drive",
+        label: file.name,
+        detail: `Exact MD5 copy of ${originalName}`,
+        size: file.size,
+        risk: "zero",
+        reason: "Byte-identical duplicate — original copy kept safely",
+      });
+    }
+  }
+
+  if (wantPromos) {
+    for (const e of context.spamEmails.slice(0, 6)) {
+      addItem({
+        id: e.id,
+        kind: "gmail",
+        label: e.subject,
+        detail: `Spam · ${e.fromEmail}`,
+        size: e.size,
+        risk: "zero",
+        reason: "Junk spam message",
+      });
+    }
+
+    const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const oldPromos = context.promotionsEmails.filter(
+      (e) => new Date(e.isoDate || e.date).getTime() < thirtyDaysAgo
+    );
+    for (const e of oldPromos.slice(0, 8)) {
+      addItem({
+        id: e.id,
+        kind: "gmail",
+        label: e.subject,
+        detail: `Promo (30d+) · ${e.fromEmail}`,
+        size: e.size,
+        risk: "low",
+        reason: "Promotional email older than 30 days",
+      });
+    }
+  }
+
+  // If goal needs more bytes (e.g. "reach 60%" or "free 2 GB"), add biggest old Drive archives/videos
+  const targetBytes = want60
+    ? Math.max(0, context.totalUsed - context.totalLimit * 0.6)
+    : q.includes("2 gb") || q.includes("2gb")
+    ? 2 * GB
+    : 0;
+
+  let currentPlanBytes = items.reduce((s, i) => s + i.size, 0);
+  if (targetBytes > currentPlanBytes) {
+    const driveCandidates = context.driveFiles
+      .filter((f) => !duplicateExtraIds.has(f.id))
+      .sort((a, b) => b.size - a.size);
+
+    for (const f of driveCandidates) {
+      if (currentPlanBytes >= targetBytes) break;
+      const before = items.length;
+      addItem({
+        id: f.id,
+        kind: "drive",
+        label: f.name,
+        detail: `Google Drive · ${f.mimeType.split("/")[1] || "file"}`,
+        size: f.size,
+        risk: "review",
+        reason: "Large older Drive file needed to hit your storage target",
+      });
+      if (items.length > before) {
+        currentPlanBytes += f.size;
+      }
+    }
+  }
+
+  if (items.length === 0) {
+    return {
+      message:
+        "Your scanned Drive duplicates, spam, and old promotions are already clean! Try resetting Demo Mode or exploring Drive files manually.",
+      plan: null,
+    };
+  }
+
+  const estimatedBytes = items.reduce((s, i) => s + i.size, 0);
+  const hasReview = items.some((i) => i.risk === "review");
+  const hasLow = items.some((i) => i.risk === "low");
+
+  return {
+    message: `I built an executable plan that recovers **${context.formatSize(estimatedBytes)}** across **${items.length} items**${excludePdf ? " (excluding all PDFs)" : ""}. Uncheck anything you want to keep, then approve to move the rest to 30-day Trash.`,
+    plan: {
+      title: want60
+        ? "Reach 60% Storage Goal"
+        : excludePdf
+        ? "Safe Cleanup (PDFs Protected)"
+        : "Zero-Risk Quick Win Sweep",
+      summary: `Reclaims ${context.formatSize(estimatedBytes)} across Drive & Gmail.`,
+      riskLevel: hasReview ? "moderate" : hasLow ? "low" : "zero",
+      estimatedBytes,
+      items,
+    },
+  };
 }

@@ -155,13 +155,6 @@ export function useEmailData(isDemo = false) {
         return { freed: 0, trashedIds: [] };
       }
 
-      if (!options?.skipConfirm) {
-        const confirmed = confirm(
-          `Move ${uniqueIds.length} email${uniqueIds.length !== 1 ? "s" : ""} to trash?`
-        );
-        if (!confirmed) return { freed: 0, trashedIds: [] };
-      }
-
       const idSet = new Set(uniqueIds);
       const emailLookup = new Map<string, EmailSummary>();
       for (const e of [...heavyEmails, ...promotionsEmails, ...spamEmails]) {

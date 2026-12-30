@@ -2,7 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import ConfirmActionModal from "@/components/dashboard/ConfirmActionModal";
+import { extractSenderRows, type SenderRow } from "@/lib/analytics";
 import type { EmailSummary } from "@/lib/types";
+
+export { extractSenderRows };
+export type { SenderRow };
 
 interface SenderAnalysisProps {
   heavyEmails: EmailSummary[];
@@ -10,15 +15,6 @@ interface SenderAnalysisProps {
   spamEmails: EmailSummary[];
   formatSize: (bytes: number) => string;
   onDeleteEmails: (ids: string[], label: string) => Promise<void>;
-}
-
-export interface SenderRow {
-  domain: string;
-  displayName: string;
-  count: number;
-  totalSize: number;
-  ids: string[];
-  source: "large" | "promotions" | "spam" | "mixed";
 }
 
 type SortKey = "size" | "count";
@@ -65,57 +61,6 @@ const SOURCE_LABELS: Record<SenderRow["source"], string> = {
   mixed: "mixed",
 };
 
-export function extractSenderRows(
-  heavyEmails: EmailSummary[],
-  promotionsEmails: EmailSummary[],
-  spamEmails: EmailSummary[]
-): SenderRow[] {
-  const map = new Map<string, SenderRow>();
-  const seenEmailIds = new Set<string>();
-
-  const processEmails = (
-    emails: EmailSummary[],
-    source: "large" | "promotions" | "spam"
-  ) => {
-    for (const email of emails) {
-      if (seenEmailIds.has(email.id)) continue;
-      seenEmailIds.add(email.id);
-
-      const raw = email.fromEmail || email.from || "unknown";
-      const emailMatch = raw.match(/@([\w.-]+)/);
-      const domain = emailMatch
-        ? emailMatch[1].toLowerCase()
-        : raw.toLowerCase().slice(0, 28);
-
-      const existing = map.get(domain);
-      if (existing) {
-        existing.count += 1;
-        existing.totalSize += email.size;
-        existing.ids.push(email.id);
-        if (existing.source !== source) existing.source = "mixed";
-      } else {
-        map.set(domain, {
-          domain,
-          displayName: domain.replace(
-            /^(mail\.|newsletter\.|noreply\.|notifications?\.)/,
-            ""
-          ),
-          count: 1,
-          totalSize: email.size,
-          ids: [email.id],
-          source,
-        });
-      }
-    }
-  };
-
-  processEmails(heavyEmails, "large");
-  processEmails(promotionsEmails, "promotions");
-  processEmails(spamEmails, "spam");
-
-  return [...map.values()].sort((a, b) => b.totalSize - a.totalSize);
-}
-
 export default function SenderAnalysis({
   heavyEmails,
   promotionsEmails,
@@ -125,6 +70,7 @@ export default function SenderAnalysis({
 }: SenderAnalysisProps) {
   const [sortKey, setSortKey] = useState<SortKey>("size");
   const [deletingDomain, setDeletingDomain] = useState<string | null>(null);
+  const [pendingRow, setPendingRow] = useState<SenderRow | null>(null);
   const [expanded, setExpanded] = useState(false);
 
   const senderRows = useMemo<SenderRow[]>(() => {
@@ -138,15 +84,18 @@ export default function SenderAnalysis({
   const maxSize = Math.max(1, senderRows[0]?.totalSize ?? 1);
   const visible = expanded ? senderRows : senderRows.slice(0, 8);
 
-  const handleDeleteAll = async (row: SenderRow) => {
-    const confirmed = confirm(
-      `Move all ${row.count} scanned email${row.count !== 1 ? "s" : ""} from ${row.domain} to trash?\n\nThis will free ${formatSize(row.totalSize)}.`
-    );
-    if (!confirmed) return;
+  const requestDeleteAll = (row: SenderRow) => {
+    setPendingRow(row);
+  };
+
+  const executeDeleteAll = async () => {
+    if (!pendingRow) return;
+    const row = pendingRow;
 
     setDeletingDomain(row.domain);
     try {
       await onDeleteEmails(row.ids, row.domain);
+      setPendingRow(null);
     } finally {
       setDeletingDomain(null);
     }
@@ -157,7 +106,23 @@ export default function SenderAnalysis({
   const totalWaste = senderRows.reduce((s, r) => s + r.totalSize, 0);
 
   return (
-    <div className="border border-white/[0.07] rounded-3xl p-8 bg-white/[0.02] backdrop-blur-xl mb-8">
+    <>
+      <ConfirmActionModal
+        open={Boolean(pendingRow)}
+        eyebrow="Sender Cleanup"
+        title={pendingRow ? `Trash emails from ${pendingRow.domain}?` : ""}
+        description="All scanned messages from this sender domain will be moved to Gmail Trash. You can undo right away or restore within 30 days."
+        itemCount={pendingRow?.count}
+        itemLabel={pendingRow?.count === 1 ? "email" : "emails"}
+        estimatedSize={pendingRow ? formatSize(pendingRow.totalSize) : undefined}
+        confirmLabel="Trash all from sender"
+        tone="danger"
+        loading={deletingDomain !== null}
+        onConfirm={executeDeleteAll}
+        onCancel={() => setPendingRow(null)}
+      />
+
+      <div className="border border-white/[0.07] rounded-3xl p-8 bg-white/[0.02] backdrop-blur-xl mb-8">
       {/* Header */}
       <div className="flex items-start justify-between mb-2">
         <div>
@@ -268,7 +233,7 @@ export default function SenderAnalysis({
                   </div>
 
                   <button
-                    onClick={() => handleDeleteAll(row)}
+                    onClick={() => requestDeleteAll(row)}
                     disabled={isDeleting}
                     className={`gs-mono text-[10px] px-3 py-1.5 rounded-lg border transition-all flex-shrink-0 ${
                       isDeleting
@@ -301,6 +266,7 @@ export default function SenderAnalysis({
           No sender data available — run a scan first.
         </p>
       )}
-    </div>
+      </div>
+    </>
   );
 }
