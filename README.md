@@ -4,7 +4,7 @@
 
 > **Reclaim your cloud storage. Silently.**
 
-GhostSpace is a full-stack Google storage intelligence and AI-assisted cleanup platform. It connects to Google Drive and Gmail via server-side OAuth, detects exact MD5 duplicate files (including renamed copies), audits space-consuming inbox senders, and lets users build and execute verifiable cleanup plans with **Gemini 2.5 Flash**—moving clutter safely to 30-day Trash with real `/untrash` Undo.
+GhostSpace is a full-stack Google storage intelligence and AI-assisted cleanup platform. It connects to Google Drive and Gmail via server-side OAuth, detects exact MD5 duplicate files (including renamed copies), audits space-consuming inbox senders, and lets users build and execute verifiable cleanup plans with **Gemini 2.5 Flash**, moving clutter safely to 30-day Trash with real `/untrash` Undo.
 
 ---
 
@@ -18,7 +18,7 @@ GhostSpace is a full-stack Google storage intelligence and AI-assisted cleanup p
 ## Key Features
 
 - **Executable AI Cleanup Autopilot (Gemini 2.5 Flash):** Ask natural-language goals like *"Get me under 60% safely"* or *"Free 2 GB without touching PDFs."* Returns a structured, server-verified cleanup plan (real Drive & Gmail IDs, exact byte math, risk level) with per-item checkboxes and 1-click **Approve & Move to 30-Day Trash**.
-- **Exact MD5 Duplicate Cleaner:** Detects byte-identical Google Drive copies via `md5Checksum`—even when renamed (`Copy of Final_v2.mp4`)—automatically picks the original to keep, and trashes extra copies in one click.
+- **Exact MD5 Duplicate Cleaner:** Detects byte-identical Google Drive copies via `md5Checksum` (even when renamed like `Copy of Final_v2.mp4`), automatically picks the original to keep, and trashes extra copies in one click.
 - **4-Tab Storage Workspace (`Overview`, `Drive & Dupes`, `Gmail & Senders`, `Photos Guide`):** Real byte-based service distribution bar, 60% goal gauge, filterable Drive bulk cleaner, sender domain leaderboard, sandboxed HTML/Text email & binary attachment viewer, and live Session Activity Log.
 - **1-Click Interactive Demo Mode:** Full simulated Drive + Gmail + AI Autopilot sandbox at `/dashboard?demo=true` so anyone can test every workflow immediately without granting Google OAuth permissions.
 - **Security-First Backend:** OAuth access & refresh tokens stay strictly inside encrypted HTTP-only server cookies (never exposed to browser JS), with automatic token refresh rotation, SHA-256 per-user Upstash Redis caching, and per-user AI rate limiting.

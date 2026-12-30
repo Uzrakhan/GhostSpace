@@ -78,7 +78,7 @@ export default function PrivacyPage() {
               Services User Data Policy, including Limited Use requirements. If
               you choose to ask a question in the optional AI Storage Advisor,
               only aggregate storage metrics (and top sender domains / file
-              names) are sent to Google Gemini to generate your cleanup plan —
+              names) are sent to Google Gemini to generate your cleanup plan,
               never email body contents.
             </p>
           </section>

@@ -30,7 +30,7 @@ const STEPS: CleanupStep[] = [
     estimatedSavingPercent: 5,
     icon: "🗑",
     category: "auto",
-    tip: "Click 'Empty Trash' in the top right. This is instant and can't be undone — but if you deleted something recently, check first.",
+    tip: "Click 'Empty Trash' in the top right. This is instant and can't be undone, so check first if you deleted something recently.",
   },
   {
     id: "screenshots",
@@ -52,7 +52,7 @@ const STEPS: CleanupStep[] = [
     estimatedSavingPercent: 25,
     icon: "🎥",
     category: "manual",
-    tip: "Sort by oldest — videos from 3+ years ago are rarely rewatched. Download any you want to keep to an external drive first.",
+    tip: "Sort by oldest. Videos from 3+ years ago are rarely rewatched. Download any you want to keep to an external drive first.",
   },
   {
     id: "storage-saver",
@@ -74,7 +74,7 @@ const STEPS: CleanupStep[] = [
     estimatedSavingPercent: 8,
     icon: "🌫",
     category: "manual",
-    tip: "Also try searching 'dark photos' and 'low quality' in the search bar — Google's AI categorizes these automatically.",
+    tip: "Also try searching 'dark photos' and 'low quality' in the search bar. Google's AI categorizes these automatically.",
   },
   {
     id: "duplicates",
@@ -101,13 +101,13 @@ const STEPS: CleanupStep[] = [
   {
     id: "google-one",
     title: "Use Google One's storage manager",
-    description: "Google One has a dedicated storage manager that finds large, dark, blurry, and duplicate photos all in one place — even without a paid plan.",
+    description: "Google One has a dedicated storage manager that finds large, dark, blurry, and duplicate photos all in one place, even without a paid plan.",
     url: "https://one.google.com/storage/management",
     urlLabel: "Open Storage Manager →",
     estimatedSavingPercent: 20,
     icon: "✨",
     category: "auto",
-    tip: "This is the most powerful tool available — it's Google's own cleaner. Under 'Review and free up space' → Photos. Works best on desktop.",
+    tip: "This is the most powerful tool available, and it's Google's own cleaner. Under 'Review and free up space' → Photos. Works best on desktop.",
   },
 ];
 
@@ -306,7 +306,7 @@ export default function PhotosCleanupGuide({
               Google Photos API is restricted
             </p>
             <p className="gs-mono text-[11px] text-zinc-500 leading-relaxed">
-              Unlike Gmail and Drive, Google Photos doesn't allow third-party apps to list or delete photos programmatically. The steps below link directly to the right Google Photos pages — these are the same tools Google recommends, just surfaced in one place.
+              Unlike Gmail and Drive, Google Photos doesn't allow third-party apps to list or delete photos programmatically. The steps below link directly to the right Google Photos pages: the same tools Google recommends, just surfaced in one place.
             </p>
           </div>
         </div>
@@ -329,7 +329,7 @@ export default function PhotosCleanupGuide({
         <div className="border border-white/[0.06] rounded-2xl p-4 bg-white/[0.01]">
           <p className="gs-mono text-[10px] text-zinc-400 uppercase tracking-[0.2em] mb-2">Est. freed</p>
           <p className="gs-syne text-3xl font-bold text-emerald-400">
-            {estimatedFreed > 0 ? formatSize(estimatedFreed) : "—"}
+            {estimatedFreed > 0 ? formatSize(estimatedFreed) : "0 MB"}
           </p>
           <p className="gs-mono text-[10px] text-zinc-400 mt-1">conservative estimate</p>
         </div>
@@ -395,7 +395,7 @@ export default function PhotosCleanupGuide({
             <p className="text-2xl mb-2">🎯</p>
             <p className="gs-syne text-lg font-bold text-emerald-400">All steps complete</p>
             <p className="gs-mono text-[11px] text-zinc-500 mt-1">
-              Refresh your storage quota in a few minutes — Google takes time to update usage after deletions.
+              Refresh your storage quota in a few minutes. Google takes time to update usage after deletions.
             </p>
           </motion.div>
         )}

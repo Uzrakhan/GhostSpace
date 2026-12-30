@@ -295,7 +295,7 @@ export function createDemoGmailPayload(): DemoGmailPayload {
     ),
     makeEmail(
       "demo-msg-l2",
-      "Q3 Design Sprint Export — High-Res Prototypes.zip",
+      "Q3 Design Sprint Export: High-Res Prototypes.zip",
       "Figma Notifications",
       "notifications@figma.com",
       62,
@@ -426,7 +426,7 @@ export function createDemoGmailPayload(): DemoGmailPayload {
     ),
     makeEmail(
       "demo-msg-p6",
-      "Master System Design & Distributed Systems — $9.99",
+      "Master System Design & Distributed Systems ($9.99)",
       "Udemy",
       "promo@udemy.com",
       88,
@@ -485,7 +485,7 @@ export function createDemoGmailPayload(): DemoGmailPayload {
     ),
     makeEmail(
       "demo-msg-s2",
-      "Exclusive Token Airdrop — Connect Wallet Before Midnight",
+      "Exclusive Token Airdrop: Connect Wallet Before Midnight",
       "Airdrop Alert",
       "bot@crypto-airdrop-alerts.xyz",
       29,
@@ -571,7 +571,7 @@ export function getDemoEmailDetail(id: string): DemoEmailDetail | null {
             ? `<p>This message includes a large simulated attachment consuming roughly <strong>${(match.size / MB).toFixed(1)} MB</strong> of Gmail storage quota.</p>`
             : `<p>Promotional and marketing emails like this accumulate silently across thousands of messages.</p>`
         }
-        <p style="color:#a1a1aa; margin-top:24px;">— ${match.from}</p>
+        <p style="color:#a1a1aa; margin-top:24px;">Best, ${match.from}</p>
       </div>
     `,
     attachments: isLarge
@@ -625,13 +625,13 @@ export function generateDemoAiResponse(
 
   if (q.includes("sender") || q.includes("who")) {
     if (topSenders.length === 0) {
-      return "Your scanned inbox is currently clean — no heavy senders remaining!";
+      return "Your scanned inbox is currently clean, with no heavy senders remaining!";
     }
     const list = topSenders
       .slice(0, 4)
       .map(
         (s, i) =>
-          `${i + 1}. **${s.domain}** — ${formatSize(s.totalSize)} (${s.count} email${s.count !== 1 ? "s" : ""})`
+          `${i + 1}. **${s.domain}**: ${formatSize(s.totalSize)} (${s.count} email${s.count !== 1 ? "s" : ""})`
       )
       .join("\n");
     return `Here are the top space-consuming senders in your current scan:\n\n${list}\n\nQuick win: Use the **Sender Breakdown** panel below to trash all scanned emails from ${topSender.domain} in one click.`;
@@ -641,14 +641,14 @@ export function generateDemoAiResponse(
     if (toFreeFor60 === 0) {
       return `You've already hit your 60% goal! You're currently at **${usedPercentage}%** (${formatSize(totalUsed)} of ${formatSize(totalLimit)}).`;
     }
-    return `You're at **${usedPercentage}%** (${formatSize(totalUsed)} / ${formatSize(totalLimit)}). To reach 60%, you need to free **${formatSize(toFreeFor60)}**.\n\nFastest 3-step plan:\n• Remove exact MD5 Drive duplicates to recover **${formatSize(duplicateSize)}** with zero data loss.\n• Trash your largest Drive video/archive${biggestFile ? ` (${biggestFile.name} — ${formatSize(biggestFile.size)})` : ""}.\n• Run **Bulk Cleanup** on Promotions (${formatSize(promotionsSize)}) + Spam (${formatSize(spamSize)}) and review heavy attachments (${formatSize(heavyEmailSize)}).`;
+    return `You're at **${usedPercentage}%** (${formatSize(totalUsed)} / ${formatSize(totalLimit)}). To reach 60%, you need to free **${formatSize(toFreeFor60)}**.\n\nFastest 3-step plan:\n• Remove exact MD5 Drive duplicates to recover **${formatSize(duplicateSize)}** with zero data loss.\n• Trash your largest Drive video/archive${biggestFile ? ` (${biggestFile.name}, ${formatSize(biggestFile.size)})` : ""}.\n• Run **Bulk Cleanup** on Promotions (${formatSize(promotionsSize)}) + Spam (${formatSize(spamSize)}) and review heavy attachments (${formatSize(heavyEmailSize)}).`;
   }
 
   if (q.includes("safe") || q.includes("delete")) {
-    return `Lowest-risk cleanup actions right now (all reversible for 30 days in Trash):\n\n• **Exact MD5 Duplicate Drive Files:** ${formatSize(duplicateSize)} of identical copies you can safely remove.\n• **Spam Folder:** ${formatSize(spamSize)} — zero risk.\n• **Old Promotions (30d+):** ${formatSize(promotionsSize)} total in Promotions.\n\nStart with the green **Safe** bulk cleanup cards in Storage Goal, then review duplicates in Google Drive.`;
+    return `Lowest-risk cleanup actions right now (all reversible for 30 days in Trash):\n\n• **Exact MD5 Duplicate Drive Files:** ${formatSize(duplicateSize)} of identical copies you can safely remove.\n• **Spam Folder:** ${formatSize(spamSize)} (zero risk).\n• **Old Promotions (30d+):** ${formatSize(promotionsSize)} total in Promotions.\n\nStart with the green **Safe** bulk cleanup cards in Storage Goal, then review duplicates in Google Drive.`;
   }
 
-  return `Your account is at **${usedPercentage}%** (${formatSize(totalUsed)} of ${formatSize(totalLimit)}).\n\nBiggest drivers right now:\n• **Google Drive:** ${formatSize(context.driveSize)}${biggestFile ? ` — led by ${biggestFile.name} (${formatSize(biggestFile.size)})` : ""}\n• **Exact MD5 Duplicates:** ${formatSize(duplicateSize)} wasted across identical copies\n• **Heavy Email Attachments:** ${formatSize(heavyEmailSize)}${topSender ? ` — top sender is ${topSender.domain} (${formatSize(topSender.totalSize)})` : ""}\n\nTry deleting a Drive file or running a Bulk Cleanup action above, then ask again to see live recalculated advice!`;
+  return `Your account is at **${usedPercentage}%** (${formatSize(totalUsed)} of ${formatSize(totalLimit)}).\n\nBiggest drivers right now:\n• **Google Drive:** ${formatSize(context.driveSize)}${biggestFile ? ` (led by ${biggestFile.name}, ${formatSize(biggestFile.size)})` : ""}\n• **Exact MD5 Duplicates:** ${formatSize(duplicateSize)} wasted across identical copies\n• **Heavy Email Attachments:** ${formatSize(heavyEmailSize)}${topSender ? ` (top sender: ${topSender.domain}, ${formatSize(topSender.totalSize)})` : ""}\n\nTry deleting a Drive file or running a Bulk Cleanup action above, then ask again to see live recalculated advice!`;
 }
 
 export function splitDuplicateGroup(group: DuplicateGroup): {
@@ -823,7 +823,7 @@ export function generateDemoAiAgentPlan(
         detail: `Exact MD5 copy of ${originalName}`,
         size: file.size,
         risk: "zero",
-        reason: "Byte-identical duplicate — original copy kept safely",
+        reason: "Byte-identical duplicate; original copy kept safely",
       });
     }
   }

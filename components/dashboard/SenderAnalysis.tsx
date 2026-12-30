@@ -263,7 +263,7 @@ export default function SenderAnalysis({
 
       {senderRows.length === 0 && (
         <p className="gs-mono text-[12px] text-zinc-400 text-center py-8">
-          No sender data available — run a scan first.
+          No sender data available. Run a scan first.
         </p>
       )}
       </div>

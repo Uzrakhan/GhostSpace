@@ -25,11 +25,11 @@ const dmMono = DM_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL("https://ghost-space.vercel.app"),
   title: {
-    default: "GhostSpace — Google Storage Intelligence & Safe Cleanup",
+    default: "GhostSpace | Google Storage Intelligence & Safe Cleanup",
     template: "%s · GhostSpace",
   },
   description:
-    "Spot exact MD5 Drive duplicates, heavy Gmail senders, and forgotten files—then reclaim gigabytes safely via 30-day Trash with real Undo.",
+    "Spot exact MD5 Drive duplicates, heavy Gmail senders, and forgotten files, then reclaim gigabytes safely via 30-day Trash with real Undo.",
   keywords: [
     "Google Drive cleaner",
     "Gmail storage cleanup",
@@ -41,7 +41,7 @@ export const metadata: Metadata = {
     type: "website",
     url: "https://ghost-space.vercel.app",
     siteName: "GhostSpace",
-    title: "GhostSpace — Reclaim Your Google Storage Safely",
+    title: "GhostSpace | Reclaim Your Google Storage Safely",
     description:
       "Find exact MD5 Drive duplicates, audit heavy Gmail senders, and reclaim gigabytes via reversible 30-day Trash. Includes a 1-click interactive demo.",
     images: [
@@ -55,7 +55,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "GhostSpace — Reclaim Your Google Storage Safely",
+    title: "GhostSpace | Reclaim Your Google Storage Safely",
     description:
       "MD5 duplicate detection, Gmail sender audit, sandboxed email viewer, and Gemini AI storage copilot. Try the live interactive demo.",
     images: ["/dashboard-preview.png"],

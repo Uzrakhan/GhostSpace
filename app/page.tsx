@@ -141,7 +141,7 @@ export default function Home() {
             Ask your storage.
           </h2>
           <p className="text-sm sm:text-base text-zinc-400 max-w-sm leading-relaxed">
-            Instant cleanup plans grounded in your live quota—zero email bodies
+            Instant cleanup plans grounded in your live quota. Zero email bodies
             sent.
           </p>
         </Reveal>

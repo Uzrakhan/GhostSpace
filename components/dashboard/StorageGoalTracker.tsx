@@ -261,7 +261,7 @@ export default function StorageGoalTracker({
       id: "spam",
       label: "Nuke all spam",
       description:
-        "Trash every email in your spam folder. Spam is never worth keeping — this is always safe.",
+        "Trash every email in your spam folder. Spam is never worth keeping, so this is always safe.",
       safetyLevel: "safe",
       estimatedFree: allSpam.reduce((s, e) => s + e.size, 0),
       emails: allSpam,
@@ -514,7 +514,7 @@ export default function StorageGoalTracker({
                 Still need to free
               </p>
               <p className="gs-syne text-2xl font-bold">
-                {goalReached ? "—" : formatSize(bytesToFree)}
+                {goalReached ? "0 MB" : formatSize(bytesToFree)}
               </p>
               {!goalReached && (
                 <p className="gs-mono text-[11px] text-zinc-400 mt-1">
