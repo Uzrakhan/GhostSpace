@@ -46,10 +46,10 @@ export const metadata: Metadata = {
       "Find exact MD5 Drive duplicates, audit heavy Gmail senders, and reclaim gigabytes via reversible 30-day Trash. Includes a 1-click interactive demo.",
     images: [
       {
-        url: "/dashboard-preview.png",
+        url: "/screenshots/hero.jpg",
         width: 1200,
-        height: 630,
-        alt: "GhostSpace storage intelligence dashboard",
+        height: 840,
+        alt: "GhostSpace X-Ray Google storage intelligence hero",
       },
     ],
   },
@@ -58,7 +58,7 @@ export const metadata: Metadata = {
     title: "GhostSpace | Reclaim Your Google Storage Safely",
     description:
       "MD5 duplicate detection, Gmail sender audit, sandboxed email viewer, and Gemini AI storage copilot. Try the live interactive demo.",
-    images: ["/dashboard-preview.png"],
+    images: ["/screenshots/hero.jpg"],
   },
 };
 

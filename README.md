@@ -15,6 +15,21 @@ GhostSpace is a full-stack Google storage intelligence and AI-assisted cleanup p
 
 ---
 
+## Screenshots
+
+### X-Ray Ghost Scanner Hero
+![GhostSpace X-Ray Hero](public/screenshots/hero.jpg)
+
+### 4-Tab Storage Workspace & Executable AI Cleanup Autopilot
+| Storage Overview & Byte Distribution | Executable Gemini AI Cleanup Plan |
+|---|---|
+| ![GhostSpace Dashboard Overview](public/screenshots/dashboard.jpg) | ![GhostSpace AI Cleanup Autopilot](public/screenshots/ai-autopilot.jpg) |
+
+### 1-Click Exact MD5 Duplicate Cleaner
+![GhostSpace MD5 Duplicate Cleaner](public/screenshots/md5-duplicates.jpg)
+
+---
+
 ## Key Features
 
 - **Executable AI Cleanup Autopilot (Gemini 2.5 Flash):** Ask natural-language goals like *"Get me under 60% safely"* or *"Free 2 GB without touching PDFs."* Returns a structured, server-verified cleanup plan (real Drive & Gmail IDs, exact byte math, risk level) with per-item checkboxes and 1-click **Approve & Move to 30-Day Trash**.
